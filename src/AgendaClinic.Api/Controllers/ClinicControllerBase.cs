@@ -11,7 +11,7 @@ namespace AgendaClinic.Api.Controllers;
 public abstract class ClinicControllerBase : ControllerBase
 {
     /// <summary>Clinic identified by the <c>X-Clinic-Key</c> header.</summary>
-    protected int CallerClinicId => int.Parse(User.FindFirstValue(ClinicKeyAuthenticationHandler.ClinicIdClaim)!);
+    protected int CallerClinicId => User.GetClinicId();
 
     /// <summary>Maps a command result: 200/201, 400 (validation problem), 404 or 409 (schedule conflict).</summary>
     protected ActionResult<T> ToActionResult<T>(CommandResult<T> result, Func<T, ActionResult<T>>? onSuccess = null)

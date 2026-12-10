@@ -4,8 +4,12 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- Missing XML comments stay visible as warnings; they are cleared before delivery (F6). -->
+    <!-- Missing XML comments stay visible as warnings instead of breaking the build. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1591</WarningsNotAsErrors>
+    <!-- .NET code-quality analyzers with the recommended rule set; style rules from .editorconfig are enforced on build. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Authors>Mauricio Andrés Castro</Authors>
     <Product>AgendaClinic</Product>
   </PropertyGroup>

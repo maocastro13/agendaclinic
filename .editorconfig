@@ -1,0 +1,50 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,csproj,props,targets,xml,razor,css,html,bicep}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+# Namespaces and usings
+csharp_style_namespace_declarations = file_scoped:suggestion
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:suggestion
+
+# Language preferences
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_prefer_braces = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:silent
+dotnet_style_readonly_field = true:suggestion
+
+# Naming: private fields are _camelCase
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = underscore_camel
+dotnet_naming_rule.private_fields_underscore.severity = suggestion
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+# Analyzer severities
+dotnet_diagnostic.CA2007.severity = none # ConfigureAwait: not needed in ASP.NET Core / UI apps
+dotnet_diagnostic.CA1848.severity = suggestion # LoggerMessage delegates
+dotnet_diagnostic.CA1000.severity = none # Static factories on CommandResult<T> are the intended API
+dotnet_diagnostic.CA1716.severity = none # VB keyword clashes are irrelevant for a C#-only codebase
+
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none # Test names use Given_When_Then underscores
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1711.severity = none # xUnit [CollectionDefinition] classes end in "Collection" by convention
+dotnet_diagnostic.CA1822.severity = none

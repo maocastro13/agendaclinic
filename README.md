@@ -1,6 +1,6 @@
 # AgendaClinic
 
-[![CI](https://github.com/maocastro13/agenda-clinic/actions/workflows/ci.yml/badge.svg)](https://github.com/maocastro13/agenda-clinic/actions/workflows/ci.yml)
+[![CI](https://github.com/maocastro13/agendaclinic/actions/workflows/ci.yml/badge.svg)](https://github.com/maocastro13/agendaclinic/actions/workflows/ci.yml)
 
 Agenda médica centralizada para clínicas con varias sedes y para médicos que trabajan en varias clínicas.
 
@@ -8,7 +8,7 @@ Agenda médica centralizada para clínicas con varias sedes y para médicos que 
 - **Sincroniza en tiempo real:** las sedes ven los cambios al instante gracias a SignalR.
 - **Agenda federada:** comparte la disponibilidad del médico con otras clínicas mediante iCalendar (`.ics`), sin exponer datos de pacientes.
 
-> Proyecto final del curso **CST450 — Programación para el desarrollo de aplicaciones** (Tiffin University), actividad 7.2. Autor: **Mauricio Andrés Castro**.
+> Nació como proyecto final del curso CST450 (Tiffin University), calificado con 100 %. Este repositorio es la versión extendida para portafolio; la versión entregada está en el tag [`v1.0-entrega`](https://github.com/maocastro13/agenda-clinic/tree/v1.0-entrega). Autor: **Mauricio Andrés Castro**.
 
 ![Pantalla principal](docs/capturas/01-principal.png)
 
@@ -120,38 +120,6 @@ Las citas de demostración se crean con fechas relativas al día en que se ejecu
 3. **Disponibilidad:** con **Ver disponibilidad…** se ven los horarios libres antes de reservar.
 4. **Tiempo real:** abra un segundo cliente como Usaquén con la misma doctora. Lo que reserve o cancele en una sede aparece en la otra en menos de un segundo.
 5. **Agenda federada:** con **Copiar enlace .ics del médico** obtiene un feed al que se pueden suscribir Google u Outlook. **Importar .ics…** bloquea la agenda con eventos externos (pruebe con [`docs/ejemplos/agenda-externa.ics`](docs/ejemplos/agenda-externa.ics), que ocupa de 4 a 5 p. m. desde el 7 de diciembre de 2026; se ve en gris rayado), y **Cola de replicación** lista lo que hay que copiar a mano en las clínicas sin integración.
-
----
-
-## Requisitos del curso (actividad 7.2)
-
-**Formularios (se piden al menos 3; hay 6):** `MainForm`, `AppointmentForm`, `AvailabilityForm`, `PatientForm`, `ReplicationForm` e `ImportIcsForm`. Todos están diseñados con el Designer de Visual Studio, en archivos `*.Designer.cs`.
-
-| Control o concepto | Dónde se usa |
-|---|---|
-| Diseño con el IDE (Designer) | Los 6 formularios: el layout está en `*.Designer.cs` y la lógica en `*.cs` |
-| `Font` | Segoe UI con jerarquía: títulos de 16 pt en negrita, secciones de 11 pt y texto de 9 pt |
-| `LinkLabel` | "Copiar enlace .ics del médico" y "Abrir manual (README)" en la pantalla principal |
-| Colores | Encabezado y botones en azul y blanco, color propio de cada procedimiento, gris para otras sedes, gris rayado para agenda externa y rojo para conflictos |
-| `PictureBox` | Logo de la clínica y avatar del médico, generados con GDI+ (`LogoFactory`, `AvatarFactory`) |
-| `ListBox` | Citas del día dibujadas a mano (`DrawMode.OwnerDrawFixed`) y horarios disponibles |
-| `CheckedListBox` | Servicios adicionales de la cita y cola de replicación (marcar como hecha) |
-| `ComboBox` | Sede ("Actuar como"), médico, paciente y procedimiento |
-| `MonthCalendar` | Día seleccionado, con los días que tienen citas en negrita (`BoldedDates`) |
-| `DateTimePicker` | Fecha y hora de la cita |
-| `CheckBox` | "Enviar recordatorio", "Mostrar ocupados de otras sedes" y "Mostrar solo pendientes" |
-| `RadioButton` | Tipo de cita (presencial o virtual) y fuente del `.ics` (archivo o URL) |
-| `Timer` | Polling de respaldo cuando se cae la conexión en tiempo real |
-
-**Temas de semanas anteriores:**
-
-- **Decisiones:** `if` en las validaciones de `AppointmentForm`; `switch` en `AgendaFormatter.AbbreviateDay`, en `ReplicationForm.ActionLabel` y en el tipo de cambio recibido en tiempo real.
-- **Ciclos:** `for` sobre los días laborales (`AgendaFormatter.FormatWorkingDays`) y los servicios marcados; `foreach` sobre las violaciones del 409 y en el armado de la agenda.
-- **Arreglos:** `DayOfWeek[]` de días laborales, `string[] ServiceCatalog.AdditionalServices`, `Color[]` de la paleta de avatares y `DateTime[]` en `BoldedDates`.
-- **Métodos:** nombres descriptivos y responsabilidad única; por ejemplo `RefreshBoldedDatesAsync`, `BindAgenda` y `ApplyClinicBranding`.
-- **Separación de responsabilidades:** la interfaz no contiene reglas de negocio. Las calcula el dominio en la API y el cliente solo las muestra.
-
-**Paso 2 opcional (base de datos):** SQL Server con 11 tablas, migraciones de EF Core y datos semilla. La aplicación guarda y consulta citas, pacientes, bloqueos externos y tareas de replicación.
 
 ---
 

@@ -49,6 +49,13 @@ namespace AgendaClinic.WinForms.Services
             }
         }
 
+        private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+
         /// <summary>Loads the settings; returns false and a Spanish message when the file is missing or invalid.</summary>
         /// <param name="settings">Loaded settings, or null on failure.</param>
         /// <param name="error">Spanish error message, or null on success.</param>
@@ -65,13 +72,7 @@ namespace AgendaClinic.WinForms.Services
 
             try
             {
-                var options = new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true,
-                    ReadCommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true,
-                };
-                settings = JsonSerializer.Deserialize<ClientSettings>(File.ReadAllText(path), options);
+                settings = JsonSerializer.Deserialize<ClientSettings>(File.ReadAllText(path), JsonOptions);
             }
             catch (JsonException ex)
             {
