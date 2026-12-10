@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using AgendaClinic.Api;
 using AgendaClinic.Api.Errors;
+using AgendaClinic.Api.Reminders;
 using AgendaClinic.Api.Observability;
 using AgendaClinic.Api.OpenApi;
 using AgendaClinic.Api.Realtime;
@@ -65,6 +66,14 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer<ClinicKeySecurityTrans
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AgendaDbContext>("database", tags: [HealthEndpoints.ReadyTag]);
 var useRateLimiter = builder.Services.AddAgendaRateLimiting(builder.Configuration);
+
+var reminderSettings = builder.Configuration.GetSection(ReminderSettings.Section).Get<ReminderSettings>() ?? new ReminderSettings();
+if (reminderSettings.Enabled)
+{
+    builder.Services.AddSingleton(reminderSettings);
+    builder.Services.AddHostedService<ReminderWorker>();
+}
+
 var requireHttps = builder.Configuration.GetValue("Http:RequireHttps", true);
 var enableSwagger = builder.Configuration.GetValue("Api:EnableSwagger", false);
 

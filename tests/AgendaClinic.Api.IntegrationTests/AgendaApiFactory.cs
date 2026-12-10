@@ -59,6 +59,7 @@ public sealed class AgendaApiFactory : WebApplicationFactory<Program>, IAsyncLif
         builder.UseSetting("Database:SeedDemoUsers", "true");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedDemoData", "false");
+        builder.UseSetting("Reminders:Enabled", "false");
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
     }
 

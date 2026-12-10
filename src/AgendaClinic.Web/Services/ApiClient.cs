@@ -122,6 +122,16 @@ public sealed class ApiClient(HttpClient http)
     public Task<ImportIcsResult> ImportIcsAsync(int doctorId, ImportIcsRequest request, CancellationToken ct = default) =>
         SendAsync<ImportIcsResult>(HttpMethod.Post, $"api/doctors/{Int(doctorId)}/external-blocks/import", request, ct);
 
+    /// <summary>Dashboard metrics; <paramref name="clinicId"/> null means every clinic (admins only).</summary>
+    public Task<MetricsDto> GetMetricsAsync(DateTime from, DateTime to, int? clinicId, CancellationToken ct = default) =>
+        SendAsync<MetricsDto>(HttpMethod.Get,
+            $"api/metrics?from={Day(from)}&to={Day(to)}" + (clinicId is { } id ? $"&clinicId={Int(id)}" : string.Empty),
+            null, ct);
+
+    /// <summary>Latest reminders of the current clinic.</summary>
+    public Task<List<ReminderDto>> GetRemindersAsync(CancellationToken ct = default) =>
+        SendAsync<List<ReminderDto>>(HttpMethod.Get, "api/reminders", null, ct);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, url);

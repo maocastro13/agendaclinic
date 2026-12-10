@@ -1,0 +1,186 @@
+@page "/metricas"
+@attribute [Authorize(Roles = "Admin,Reception")]
+@inject ApiClient Api
+@inject SessionState Session
+@inject TimeProvider Time
+
+<PageTitle>Métricas · AgendaClinic</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-3 mb-4">
+    <div class="flex-grow-1">
+        <MudText Typo="Typo.h5">Métricas</MudText>
+        <MudText Typo="Typo.body2" Style="color: var(--mud-palette-text-secondary)">
+            Ocupación = minutos reservados (con su margen) ÷ minutos de horario de cada médico en la sede.
+        </MudText>
+    </div>
+    @if (Session.IsAdmin)
+    {
+        <MudSelect T="int" Value="_clinicId" ValueChanged="OnClinicChangedAsync" Label="Sede" Variant="Variant.Outlined" Dense="true" Style="min-width: 180px">
+            <MudSelectItem T="int" Value="0">Todas las sedes</MudSelectItem>
+            @foreach (var clinic in _clinics)
+            {
+                <MudSelectItem T="int" Value="@clinic.Id">@clinic.Name</MudSelectItem>
+            }
+        </MudSelect>
+    }
+    <MudDateRangePicker DateRange="_range" DateRangeChanged="OnRangeChangedAsync" Label="Periodo" Variant="Variant.Outlined" Culture="@Spanish"
+                        DateFormat="dd/MM/yyyy" Style="min-width: 290px; max-width: 320px" />
+</div>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-3" />
+}
+
+@if (_metrics is { } m)
+{
+    <MudGrid Spacing="3" Class="mb-1">
+        <MudItem xs="6" md="3"><Kpi Label="Citas" Value="@m.Appointments.ToString(Spanish)" Hint="@($"{m.Cancelled} canceladas")" TestId="kpi-appointments" /></MudItem>
+        <MudItem xs="6" md="3"><Kpi Label="Ocupación" Value="@Percent(m.Occupancy)" Hint="del horario de los médicos" TestId="kpi-occupancy" /></MudItem>
+        <MudItem xs="6" md="3"><Kpi Label="Cancelación" Value="@Percent(m.CancellationRate)" Hint="de todas las citas" TestId="kpi-cancellation" /></MudItem>
+        <MudItem xs="6" md="3"><Kpi Label="Virtuales" Value="@Percent(m.VirtualShare)" Hint="de las citas activas" TestId="kpi-virtual" /></MudItem>
+    </MudGrid>
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" lg="8">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Citas por día</b></MudText>
+                <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="_perDay" ChartLabels="_dayLabels" Height="260px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="1" Class="pa-4" Style="height: 100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Procedimientos más reservados</b></MudText>
+                @if (m.TopProcedures.Count == 0)
+                {
+                    <MudText Typo="Typo.body2">Sin citas en el periodo.</MudText>
+                }
+                @foreach (var procedure in m.TopProcedures)
+                {
+                    <div class="d-flex justify-space-between py-1">
+                        <MudText Typo="Typo.body2">@procedure.Name</MudText>
+                        <MudText Typo="Typo.body2"><b>@procedure.Count</b></MudText>
+                    </div>
+                    <MudProgressLinear Value="@(100.0 * procedure.Count / m.TopProcedures[0].Count)" Color="Color.Primary" Rounded="true" Class="mb-1" />
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12">
+            <MudTable Items="m.OccupancyByDoctor" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+                <ToolBarContent><MudText Typo="Typo.subtitle1"><b>Ocupación por médico y sede</b></MudText></ToolBarContent>
+                <HeaderContent>
+                    <MudTh>Médico</MudTh>
+                    <MudTh>Sede</MudTh>
+                    <MudTh>Reservado</MudTh>
+                    <MudTh>Horario</MudTh>
+                    <MudTh Style="min-width: 160px">Ocupación</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Médico">@context.DoctorName</MudTd>
+                    <MudTd DataLabel="Sede">@context.ClinicName</MudTd>
+                    <MudTd DataLabel="Reservado">@Hours(context.BookedMinutes)</MudTd>
+                    <MudTd DataLabel="Horario">@Hours(context.ScheduledMinutes)</MudTd>
+                    <MudTd DataLabel="Ocupación">
+                        <div class="d-flex align-center gap-2">
+                            <MudProgressLinear Value="@Math.Min(100, context.Occupancy * 100)" Color="@OccupancyColor(context.Occupancy)" Rounded="true" Size="Size.Medium" />
+                            <MudText Typo="Typo.body2" Style="min-width: 48px">@Percent(context.Occupancy)</MudText>
+                        </div>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText>No hay horarios en el periodo.</MudText></NoRecordsContent>
+            </MudTable>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
+
+    private List<ClinicDto> _clinics = [];
+    private int _clinicId;
+    private DateRange _range = new();
+    private MetricsDto? _metrics;
+    private List<ChartSeries<double>> _perDay = [];
+    private string[] _dayLabels = [];
+    private bool _loading;
+    private string? _error;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Time.GetLocalNow().Date;
+        var first = new DateTime(today.Year, today.Month, 1);
+        _range = new DateRange(first, first.AddMonths(1).AddDays(-1));
+        if (Session.IsAdmin)
+        {
+            try
+            {
+                _clinics = await Api.GetClinicsAsync();
+            }
+            catch (ApiException)
+            {
+                _clinics = [];
+            }
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task OnClinicChangedAsync(int clinicId)
+    {
+        _clinicId = clinicId;
+        await LoadAsync();
+    }
+
+    private async Task OnRangeChangedAsync(DateRange range)
+    {
+        _range = range;
+        if (range.Start is not null && range.End is not null)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_range.Start is not { } from || _range.End is not { } to)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            int? clinicId = Session.IsAdmin ? (_clinicId == 0 ? null : _clinicId) : Session.User?.ClinicId;
+            _metrics = await Api.GetMetricsAsync(from, to, clinicId);
+            // At most ~16 labels so they never overlap; the bars keep one per day.
+            var step = Math.Max(1, (int)Math.Ceiling(_metrics.AppointmentsPerDay.Count / 16.0));
+            _dayLabels = _metrics.AppointmentsPerDay.Select((d, i) => i % step == 0 ? d.Date.ToString("d MMM", Spanish) : string.Empty).ToArray();
+            _perDay = [new ChartSeries<double> { Name = "Citas", Data = _metrics.AppointmentsPerDay.Select(d => (double)d.Count).ToArray() }];
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string Percent(double value) => value.ToString("P0", Spanish);
+
+    private static string Hours(int minutes) => (minutes / 60.0).ToString("0.#", Spanish) + " h";
+
+    private static Color OccupancyColor(double value) => value switch
+    {
+        >= 0.85 => Color.Error,
+        >= 0.5 => Color.Warning,
+        _ => Color.Success,
+    };
+}

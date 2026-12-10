@@ -1,0 +1,24 @@
+@* One headline figure of the dashboard. *@
+<MudPaper Elevation="1" Class="pa-4" data-testid="@TestId">
+    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary)">@Label</MudText>
+    <MudText Typo="Typo.h4" Color="Color.Primary">@Value</MudText>
+    <MudText Typo="Typo.caption">@Hint</MudText>
+</MudPaper>
+
+@code {
+    /// <summary>Caption.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Formatted figure.</summary>
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Small explanation below the figure.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Test id.</summary>
+    [Parameter]
+    public string? TestId { get; set; }
+}

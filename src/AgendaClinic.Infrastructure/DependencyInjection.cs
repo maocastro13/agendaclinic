@@ -1,6 +1,8 @@
 using AgendaClinic.Application.Abstractions;
 using AgendaClinic.Infrastructure.Calendar;
+using AgendaClinic.Infrastructure.Fhir;
 using AgendaClinic.Infrastructure.Persistence;
+using AgendaClinic.Infrastructure.Reminders;
 using AgendaClinic.Infrastructure.Security;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +30,8 @@ public static class DependencyInjection
         services.AddScoped<DemoDataSeeder>();
         services.AddScoped<DemoUserSeeder>();
         services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
+        services.TryAddScoped<IReminderSender, OutboxReminderSender>();
+        services.AddScoped<FhirResourceService>();
         services.AddSingleton<ICalendarCodec>(sp => new IcalNetCalendarCodec(sp.GetRequiredService<IClinicClock>().TimeZone));
         services.TryAddSingleton(TimeProvider.System);
         return services;

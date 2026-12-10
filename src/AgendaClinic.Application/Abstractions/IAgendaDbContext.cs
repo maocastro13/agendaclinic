@@ -28,6 +28,8 @@ public interface IAgendaDbContext
     DbSet<ExternalCalendarLink> ExternalCalendarLinks { get; }
     /// <summary>Manual replication queue.</summary>
     DbSet<ReplicationTask> ReplicationTasks { get; }
+    /// <summary>Reminders sent to patients.</summary>
+    DbSet<Reminder> Reminders { get; }
     /// <summary>Accounts that sign in to the web client.</summary>
     DbSet<UserAccount> Users { get; }
 

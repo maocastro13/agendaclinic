@@ -109,6 +109,29 @@ public sealed class ComponentTests : BunitContext, IAsyncLifetime
         Services.GetRequiredService<NavigationManager>().Uri.Should().Be("http://localhost/", "a failed sign-in does not navigate");
     }
 
+    [Fact]
+    public void Metrics_ShowsTheHeadlineFiguresAndTheOccupancyTable()
+    {
+        var metrics = new MetricsDto
+        {
+            Appointments = 12, Cancelled = 3, CancellationRate = 0.2, VirtualShare = 0.25, Occupancy = 0.4,
+            OccupancyByDoctor = [new OccupancyDto { DoctorName = "Dra. Camila Torres", ClinicName = "Sede Usaquén", BookedMinutes = 540, ScheduledMinutes = 1080, Occupancy = 0.5 }],
+            AppointmentsPerDay = [new DailyCountDto { Date = new DateTime(2026, 12, 1), Count = 12 }],
+            TopProcedures = [new NamedCountDto { Name = "Consulta", Count = 7 }],
+        };
+        var handler = new StubHandler(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(metrics, ApiJson.Options));
+        Services.AddScoped<SessionState>();
+        Services.AddScoped(sp => new ApiClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") }));
+        Render<MudBlazor.MudPopoverProvider>();
+
+        var page = Render<Metrics>();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=kpi-appointments]").TextContent.Should().Contain("12").And.Contain("3 canceladas"));
+        page.Find("[data-testid=kpi-occupancy]").TextContent.Should().Contain("40");
+        page.Markup.Should().Contain("Dra. Camila Torres").And.Contain("9 h").And.Contain("18 h");
+        handler.LastUri!.PathAndQuery.Should().StartWith("/api/metrics?from=");
+    }
+
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
 
     // MudBlazor services are async-disposable only; xUnit v2 must dispose the context asynchronously.
@@ -120,8 +143,11 @@ public sealed class ComponentTests : BunitContext, IAsyncLifetime
     {
         public string? LastBody { get; private set; }
 
+        public Uri? LastUri { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            LastUri = request.RequestUri;
             LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/problem+json") };
         }
