@@ -1,5 +1,7 @@
+using AgendaClinic.Api.Security;
 using AgendaClinic.Application.Services;
 using AgendaClinic.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgendaClinic.Api.Controllers;
@@ -14,6 +16,7 @@ public sealed class PatientsController(CatalogService catalog) : ClinicControlle
         await catalog.SearchPatientsAsync(CallerClinicId, search, ct);
 
     /// <summary>Registers a patient. Name, document and phone are required.</summary>
+    [Authorize(Policy = AuthPolicies.ManageAgenda)]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

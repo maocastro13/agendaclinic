@@ -53,6 +53,8 @@ public sealed class AgendaApiFactory : WebApplicationFactory<Program>, IAsyncLif
         builder.UseSetting("Http:RequireHttps", "false");
         builder.UseSetting("RateLimiting:Enabled", "false");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+        builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
+        builder.UseSetting("Database:SeedDemoUsers", "true");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedDemoData", "false");
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
@@ -65,6 +67,24 @@ public sealed class AgendaApiFactory : WebApplicationFactory<Program>, IAsyncLif
         client.DefaultRequestHeaders.Add(ApiConventions.ClinicKeyHeader, clinicKey);
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return client;
+    }
+
+    /// <summary>HTTP client that sends <paramref name="accessToken"/> as a bearer token.</summary>
+    public HttpClient ClientWithToken(string accessToken)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return client;
+    }
+
+    /// <summary>Signs in a demo user and returns the session; fails the test when sign-in does not succeed.</summary>
+    public async Task<AuthSessionDto> LoginAsync(string email, int? clinicId = null)
+    {
+        var response = await CreateClient().PostJsonAsync("/api/auth/login",
+            new LoginRequest { Email = email, Password = DemoUsers.Password, ClinicId = clinicId });
+        response.EnsureSuccessStatusCode();
+        return await response.ReadAsync<AuthSessionDto>();
     }
 
     /// <summary>Runs a query directly against the test database.</summary>

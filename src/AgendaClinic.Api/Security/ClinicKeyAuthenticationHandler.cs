@@ -27,7 +27,7 @@ public sealed class ClinicKeyAuthenticationHandler(
     public const string SchemeName = "ClinicKey";
 
     /// <summary>Claim that carries the clinic id.</summary>
-    public const string ClinicIdClaim = "clinic_id";
+    public const string ClinicIdClaim = AgendaClaims.ClinicId;
 
     /// <inheritdoc />
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -55,9 +55,16 @@ public sealed class ClinicKeyAuthenticationHandler(
             cache.Set(cacheKey, clinic, TimeSpan.FromMinutes(5));
         }
 
+        // A clinic key acts as the front desk of that clinic.
         var identity = new ClaimsIdentity(
-            new[] { new Claim(ClinicIdClaim, clinic.Id.ToString(CultureInfo.InvariantCulture)), new Claim(ClaimTypes.Name, clinic.Name) },
-            SchemeName);
+            [
+                new Claim(AgendaClaims.ClinicId, clinic.Id.ToString(CultureInfo.InvariantCulture)),
+                new Claim(AgendaClaims.Name, clinic.Name),
+                new Claim(AgendaClaims.Role, AuthRoles.Reception),
+            ],
+            SchemeName,
+            AgendaClaims.Name,
+            AgendaClaims.Role);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 }

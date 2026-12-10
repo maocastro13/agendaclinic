@@ -18,11 +18,17 @@ public sealed class RateLimitingSettings
 
     /// <summary>Window length in seconds.</summary>
     public int WindowSeconds { get; set; } = 60;
+
+    /// <summary>Sign-in attempts allowed per client IP and minute (brute-force protection on top of account lockout).</summary>
+    public int LoginPermitLimit { get; set; } = 10;
 }
 
 /// <summary>Registers a fixed-window limiter partitioned by client IP that answers <c>429</c> with <c>Retry-After</c>.</summary>
 public static class RateLimitingSetup
 {
+    /// <summary>Named policy of the sign-in endpoint.</summary>
+    public const string LoginPolicy = "login";
+
     /// <summary>Adds the limiter services when enabled; returns whether the middleware must be used.</summary>
     public static bool AddAgendaRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -43,6 +49,15 @@ public static class RateLimitingSetup
                     {
                         PermitLimit = settings.PermitLimit,
                         Window = window,
+                        QueueLimit = 0,
+                    }));
+            options.AddPolicy(LoginPolicy, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.LoginPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }));
             options.OnRejected = (context, _) =>
