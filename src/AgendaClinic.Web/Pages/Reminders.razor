@@ -1,0 +1,78 @@
+@page "/recordatorios"
+@attribute [Authorize(Roles = "Admin,Reception")]
+@inject ApiClient Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Recordatorios · AgendaClinic</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-1">
+    <MudText Typo="Typo.h5" Class="flex-grow-1">Bandeja de recordatorios</MudText>
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync" Disabled="_loading">Actualizar</MudButton>
+</div>
+<MudText Typo="Typo.body2" Class="mb-3" Style="color: var(--mud-palette-text-secondary)">
+    Cada minuto el servidor revisa las citas con recordatorio que empiezan en las próximas 24 horas y envía uno por cita
+    (por correo si el paciente lo tiene, si no por SMS). Si la cita se mueve, sale uno nuevo con la nueva hora; si se cancela, no sale.
+    En esta demo los mensajes no se envían: quedan en esta bandeja.
+</MudText>
+
+<MudTable Items="_reminders" Loading="_loading" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>Procesado</MudTh>
+        <MudTh>Cita</MudTh>
+        <MudTh>Paciente</MudTh>
+        <MudTh>Canal</MudTh>
+        <MudTh>Mensaje</MudTh>
+        <MudTh>Estado</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Procesado">@context.ProcessedAt.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture)</MudTd>
+        <MudTd DataLabel="Cita">@context.AppointmentStart.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture) · @context.DoctorName</MudTd>
+        <MudTd DataLabel="Paciente">@context.PatientName</MudTd>
+        <MudTd DataLabel="Canal">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@(context.Channel == ReminderChannel.Email ? Icons.Material.Filled.Email : Icons.Material.Filled.Sms)">
+                @context.Recipient
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Mensaje" Style="min-width: 320px"><MudText Typo="Typo.body2">@context.Body</MudText></MudTd>
+        <MudTd DataLabel="Estado">
+            @if (context.Status == ReminderStatus.Sent)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">En bandeja</MudChip>
+            }
+            else
+            {
+                <MudTooltip Text="@context.Error">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">Falló</MudChip>
+                </MudTooltip>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>Aún no hay recordatorios. Reserve una cita para las próximas 24 horas y aparecerá aquí en un minuto.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<ReminderDto> _reminders = [];
+    private bool _loading;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _reminders = await Api.GetRemindersAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

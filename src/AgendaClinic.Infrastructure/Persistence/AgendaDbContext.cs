@@ -31,6 +31,8 @@ public sealed class AgendaDbContext(DbContextOptions<AgendaDbContext> options) :
     public DbSet<ReplicationTask> ReplicationTasks => Set<ReplicationTask>();
     /// <inheritdoc />
     public DbSet<UserAccount> Users => Set<UserAccount>();
+    /// <inheritdoc />
+    public DbSet<Reminder> Reminders => Set<Reminder>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)

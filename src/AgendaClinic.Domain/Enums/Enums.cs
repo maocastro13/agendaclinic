@@ -56,3 +56,21 @@ public enum ViolationCode
     /// <summary>Overlaps a block imported from an external calendar.</summary>
     ExternalBlock,
 }
+
+/// <summary>Channel a reminder is sent through.</summary>
+public enum ReminderChannel
+{
+    /// <summary>E-mail, when the patient has an address.</summary>
+    Email = 0,
+    /// <summary>Text message to the patient's phone.</summary>
+    Sms = 1,
+}
+
+/// <summary>Delivery state of a reminder.</summary>
+public enum ReminderStatus
+{
+    /// <summary>Handed to the sender.</summary>
+    Sent = 0,
+    /// <summary>The sender failed.</summary>
+    Failed = 1,
+}

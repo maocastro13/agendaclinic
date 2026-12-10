@@ -63,6 +63,8 @@
             <MudNavLink Href="pacientes" Icon="@Icons.Material.Filled.People">Pacientes</MudNavLink>
             @if (Session.CanManageAgenda)
             {
+                <MudNavLink Href="metricas" Icon="@Icons.Material.Filled.Insights">Métricas</MudNavLink>
+                <MudNavLink Href="recordatorios" Icon="@Icons.Material.Filled.NotificationsActive">Recordatorios</MudNavLink>
                 <MudNavLink Href="replicacion" Icon="@Icons.Material.Filled.SyncAlt">Réplica manual</MudNavLink>
             }
         </MudNavMenu>

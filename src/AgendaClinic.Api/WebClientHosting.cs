@@ -9,7 +9,7 @@ namespace AgendaClinic.Api;
 public static class WebClientHosting
 {
     /// <summary>Paths that belong to the server and must never fall back to the client's <c>index.html</c>.</summary>
-    private const string ClientRoutes = "{*path:regex(^(?!api/|hubs/|health/|openapi/|swagger).*$):nonfile}";
+    private const string ClientRoutes = "{*path:regex(^(?!api/|hubs/|health/|openapi/|fhir/|swagger).*$):nonfile}";
 
     /// <summary>
     /// Maps the client's static assets and the SPA fallback, both anonymous (the client signs in by itself) and
