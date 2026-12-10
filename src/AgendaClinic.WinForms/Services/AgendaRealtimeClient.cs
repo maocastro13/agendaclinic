@@ -154,7 +154,7 @@ namespace AgendaClinic.WinForms.Services
             _disposed = true;
             AgendaChanged = null;
             ConnectionStateChanged = null;
-            _ = _connection.DisposeAsync();
+            _ = _connection.DisposeAsync().AsTask();
         }
 
         private async Task ResubscribeAsync()

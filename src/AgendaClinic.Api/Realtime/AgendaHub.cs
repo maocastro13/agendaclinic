@@ -20,10 +20,10 @@ public sealed class AgendaHub : Hub
     /// <inheritdoc />
     public override async Task OnConnectedAsync()
     {
-        var clinicId = Context.User?.FindFirst(ClinicKeyAuthenticationHandler.ClinicIdClaim)?.Value;
+        var clinicId = Context.User.FindClinicId();
         if (clinicId is not null)
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, ClinicGroup(int.Parse(clinicId)));
+            await Groups.AddToGroupAsync(Context.ConnectionId, ClinicGroup(clinicId.Value));
         }
 
         await base.OnConnectedAsync();

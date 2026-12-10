@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using AgendaClinic.Application.Abstractions;
@@ -55,7 +56,7 @@ public sealed class ClinicKeyAuthenticationHandler(
         }
 
         var identity = new ClaimsIdentity(
-            new[] { new Claim(ClinicIdClaim, clinic.Id.ToString()), new Claim(ClaimTypes.Name, clinic.Name) },
+            new[] { new Claim(ClinicIdClaim, clinic.Id.ToString(CultureInfo.InvariantCulture)), new Claim(ClaimTypes.Name, clinic.Name) },
             SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }

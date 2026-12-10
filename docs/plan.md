@@ -99,7 +99,6 @@ Control de calidad de lo delegado: compilación sin advertencias nuevas, todas l
 ### F6 — Entrega del curso (sábado 5 dic, ~4 h)
 - README con capturas, diagramas Mermaid (arquitectura y ERD), pasos para ejecutar en local (LocalDB y varios proyectos de inicio en VS), mapa de controles contra requisitos y enlace al repositorio.
 - Comentarios XML en las clases públicas (barrido con Haiku) y ortografía de la interfaz revisada.
-- `docs/declaracion-diseno-notas.md`: hechos del proceso (herramientas, modelos y decisiones) para que **tú** escribas la declaración de diseño con tus palabras, como pide la universidad. Claude no la redacta.
 - Zip `Final project_Castro.zip` sin `bin/`, `obj/` ni `.vs/`, probado con una descompresión limpia y una compilación.
 
 **Criterios de aceptación:** al descomprimir el zip en una carpeta nueva, `dotnet build` y `dotnet test` pasan, la API arranca y crea la base de datos, y el cliente se conecta. Todo esto queda listo el sábado; el domingo solo se sube a Moodle.

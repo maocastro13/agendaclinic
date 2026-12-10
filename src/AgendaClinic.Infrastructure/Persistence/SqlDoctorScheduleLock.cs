@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using AgendaClinic.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -26,7 +27,7 @@ public sealed class SqlDoctorScheduleLock(AgendaDbContext db) : IDoctorScheduleL
             AddParameter(command, "@resource", $"doctor:{doctorId}");
             AddParameter(command, "@timeout", TimeoutMilliseconds);
 
-            var result = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+            var result = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
             if (result < 0)
             {
                 throw new TimeoutException($"Could not obtain the agenda lock for doctor {doctorId} (sp_getapplock returned {result}).");
