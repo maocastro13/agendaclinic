@@ -1,3 +1,4 @@
+using AgendaClinic.Api.Security;
 using AgendaClinic.Application.Services;
 using AgendaClinic.Contracts;
 using Microsoft.AspNetCore.Authorization;
@@ -23,6 +24,7 @@ public sealed class FederationController(FederationService federation) : ClinicC
             : NotFound();
 
     /// <summary>Imports an .ics calendar as external blocks of the doctor (re-importing a source replaces it).</summary>
+    [Authorize(Policy = AuthPolicies.ManageAgenda)]
     [HttpPost("doctors/{id:int}/external-blocks/import")]
     [RequestSizeLimit(4_500_000)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -30,11 +32,13 @@ public sealed class FederationController(FederationService federation) : ClinicC
         ToActionResult(await federation.ImportAsync(CallerClinicId, id, request, ct));
 
     /// <summary>Replication tasks of the calling clinic (pending first).</summary>
+    [Authorize(Policy = AuthPolicies.ManageAgenda)]
     [HttpGet("replication-tasks")]
     public async Task<ActionResult<List<ReplicationTaskDto>>> GetReplicationTasks([FromQuery] bool pendingOnly = false, CancellationToken ct = default) =>
         await federation.GetReplicationTasksAsync(CallerClinicId, pendingOnly, ct);
 
     /// <summary>Marks a replication task as done or pending.</summary>
+    [Authorize(Policy = AuthPolicies.ManageAgenda)]
     [HttpPut("replication-tasks/{id:int}/done")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReplicationTaskDto>> SetDone(int id, SetReplicationDoneRequest request, CancellationToken ct) =>

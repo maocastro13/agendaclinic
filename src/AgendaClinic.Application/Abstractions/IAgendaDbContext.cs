@@ -28,6 +28,8 @@ public interface IAgendaDbContext
     DbSet<ExternalCalendarLink> ExternalCalendarLinks { get; }
     /// <summary>Manual replication queue.</summary>
     DbSet<ReplicationTask> ReplicationTasks { get; }
+    /// <summary>Accounts that sign in to the web client.</summary>
+    DbSet<UserAccount> Users { get; }
 
     /// <summary>Persists pending changes.</summary>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

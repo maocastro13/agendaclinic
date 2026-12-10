@@ -1,6 +1,7 @@
 using AgendaClinic.Application.Abstractions;
 using AgendaClinic.Infrastructure.Calendar;
 using AgendaClinic.Infrastructure.Persistence;
+using AgendaClinic.Infrastructure.Security;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,13 +26,15 @@ public static class DependencyInjection
         services.AddScoped<IAgendaDbContext>(sp => sp.GetRequiredService<AgendaDbContext>());
         services.AddScoped<IDoctorScheduleLock, SqlDoctorScheduleLock>();
         services.AddScoped<DemoDataSeeder>();
+        services.AddScoped<DemoUserSeeder>();
+        services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
         services.AddSingleton<ICalendarCodec>(sp => new IcalNetCalendarCodec(sp.GetRequiredService<IClinicClock>().TimeZone));
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 
-    /// <summary>Applies pending migrations and, optionally, inserts the demo appointments.</summary>
-    public static async Task InitializeDatabaseAsync(this IServiceProvider services, bool seedDemoData, CancellationToken ct = default)
+    /// <summary>Applies pending migrations and, optionally, inserts the demo accounts and the demo appointments.</summary>
+    public static async Task InitializeDatabaseAsync(this IServiceProvider services, bool seedDemoData, bool seedDemoUsers, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AgendaDbContext>();
@@ -44,6 +47,11 @@ public static class DependencyInjection
         {
             await LocalDbRecovery.AttachExistingFilesAsync(connectionString!, ct);
             await db.Database.MigrateAsync(ct);
+        }
+
+        if (seedDemoUsers)
+        {
+            await scope.ServiceProvider.GetRequiredService<DemoUserSeeder>().SeedAsync(ct);
         }
 
         if (seedDemoData)

@@ -29,6 +29,8 @@ public sealed class AgendaDbContext(DbContextOptions<AgendaDbContext> options) :
     public DbSet<ExternalCalendarLink> ExternalCalendarLinks => Set<ExternalCalendarLink>();
     /// <inheritdoc />
     public DbSet<ReplicationTask> ReplicationTasks => Set<ReplicationTask>();
+    /// <inheritdoc />
+    public DbSet<UserAccount> Users => Set<UserAccount>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)

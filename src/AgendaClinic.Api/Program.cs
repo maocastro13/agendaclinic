@@ -46,11 +46,7 @@ builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.Replace(ServiceDescriptor.Scoped<IAgendaNotifier, SignalRAgendaNotifier>());
 
-builder.Services
-    .AddAuthentication(ClinicKeyAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, ClinicKeyAuthenticationHandler>(ClinicKeyAuthenticationHandler.SchemeName, null);
-builder.Services.AddAuthorization(options =>
-    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddAgendaAuthentication(builder.Configuration);
 
 builder.Services.AddValidatorsFromAssemblyContaining<ValidationFilter>(ServiceLifetime.Singleton);
 builder.Services.AddControllers(o => o.Filters.Add<ValidationFilter>())
@@ -75,7 +71,8 @@ var app = builder.Build();
 
 if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
-    await app.Services.InitializeDatabaseAsync(app.Configuration.GetValue("Database:SeedDemoData", false));
+    var seedDemoData = app.Configuration.GetValue("Database:SeedDemoData", false);
+    await app.Services.InitializeDatabaseAsync(seedDemoData, app.Configuration.GetValue("Database:SeedDemoUsers", seedDemoData));
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();

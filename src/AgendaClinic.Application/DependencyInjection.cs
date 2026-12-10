@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<AgendaQueryService>();
         services.AddScoped<BookingService>();
         services.AddScoped<FederationService>();
+        services.AddScoped<AuthService>();
         return services;
     }
 }
