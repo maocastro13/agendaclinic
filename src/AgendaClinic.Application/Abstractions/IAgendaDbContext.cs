@@ -41,7 +41,7 @@ public interface IAgendaDbContext
 public interface IDoctorScheduleLock
 {
     /// <summary>Begins the transaction and waits for the doctor's lock.</summary>
-    /// <exception cref="TimeoutException">When the lock is not granted in time.</exception>
+    /// <exception cref="ScheduleLockTimeoutException">When the lock is not granted in time.</exception>
     Task<IDoctorLockScope> AcquireAsync(int doctorId, CancellationToken cancellationToken = default);
 }
 
@@ -50,4 +50,26 @@ public interface IDoctorLockScope : IAsyncDisposable
 {
     /// <summary>Commits the transaction, which releases the lock.</summary>
     Task CommitAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>The doctor's agenda stayed locked by another booking for longer than the lock timeout.</summary>
+public sealed class ScheduleLockTimeoutException : TimeoutException
+{
+    /// <summary>Creates the exception with a default message.</summary>
+    public ScheduleLockTimeoutException()
+        : base("The doctor's agenda is busy.")
+    {
+    }
+
+    /// <summary>Creates the exception with a message.</summary>
+    public ScheduleLockTimeoutException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the exception with a message and the underlying cause.</summary>
+    public ScheduleLockTimeoutException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }
