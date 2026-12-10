@@ -37,20 +37,38 @@ public static class DependencyInjection
         return services;
     }
 
+    private const int StartupAttempts = 8;
+
+    /// <summary>
+    /// SQL errors raised while an Azure SQL database is paused, resuming or briefly unavailable
+    /// (40613 database unavailable, 40197/40501 service busy, 49918–49920 not enough resources, -2 timeout).
+    /// </summary>
+    private static bool IsWakingUp(SqlException ex) => ex.Number is 40613 or 40197 or 40501 or 49918 or 49919 or 49920 or -2;
+
     /// <summary>Applies pending migrations and, optionally, inserts the demo accounts and the demo appointments.</summary>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, bool seedDemoData, bool seedDemoUsers, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AgendaDbContext>();
         var connectionString = db.Database.GetConnectionString();
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            await db.Database.MigrateAsync(ct);
-        }
-        catch (SqlException ex) when (LocalDbRecovery.CanRecover(ex, connectionString))
-        {
-            await LocalDbRecovery.AttachExistingFilesAsync(connectionString!, ct);
-            await db.Database.MigrateAsync(ct);
+            try
+            {
+                await db.Database.MigrateAsync(ct);
+                break;
+            }
+            catch (SqlException ex) when (LocalDbRecovery.CanRecover(ex, connectionString))
+            {
+                await LocalDbRecovery.AttachExistingFilesAsync(connectionString!, ct);
+                await db.Database.MigrateAsync(ct);
+                break;
+            }
+            catch (SqlException ex) when (attempt < StartupAttempts && IsWakingUp(ex))
+            {
+                // Azure SQL serverless resumes on the first connection, which takes about a minute.
+                await Task.Delay(TimeSpan.FromSeconds(15), ct);
+            }
         }
 
         if (seedDemoUsers)

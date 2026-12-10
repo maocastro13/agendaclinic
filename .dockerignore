@@ -1,0 +1,16 @@
+# Only the server projects are needed to build the image.
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+.github/
+.claude/
+.config/
+docs/
+entrega/
+scripts/
+tests/
+src/AgendaClinic.WinForms/
+**/TestResults/
+*.md

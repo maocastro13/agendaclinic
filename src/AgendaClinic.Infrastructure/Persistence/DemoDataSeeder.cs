@@ -1,3 +1,4 @@
+using AgendaClinic.Application.Abstractions;
 using AgendaClinic.Domain.Entities;
 using AgendaClinic.Domain.Enums;
 using AgendaClinic.Domain.Scheduling;
@@ -5,8 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgendaClinic.Infrastructure.Persistence;
 
-/// <summary>Creates demo appointments (relative to today) so the clients show data on first run.</summary>
-public sealed class DemoDataSeeder(AgendaDbContext db, TimeProvider clock)
+/// <summary>
+/// Creates demo appointments (relative to today) so the clients show data on first run, and resets the public demo.
+/// "Today" is the clinics' day (<see cref="IClinicClock"/>), not the server's: a container runs in UTC.
+/// </summary>
+public sealed class DemoDataSeeder(AgendaDbContext db, IClinicClock clock)
 {
     private sealed record Plan(int DayOffset, int Hour, int Minute, int DoctorId, int ClinicId, int PatientId, int ProcedureId, string[] Services);
 
@@ -31,7 +35,7 @@ public sealed class DemoDataSeeder(AgendaDbContext db, TimeProvider clock)
     /// <summary>Inserts the demo appointments when there is no upcoming one, so a demo never opens empty. Valid and deterministic.</summary>
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var now = clock.GetLocalNow().DateTime;
+        var now = clock.Now;
         var tomorrow = now.Date.AddDays(1);
         if (await db.Appointments.AnyAsync(a => a.Start >= tomorrow && a.Status == AppointmentStatus.Booked, cancellationToken))
         {
@@ -87,6 +91,25 @@ public sealed class DemoDataSeeder(AgendaDbContext db, TimeProvider clock)
 
         db.Appointments.AddRange(added);
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Puts the demo back to its initial state: removes every appointment (with its services, reminders and replication
+    /// tasks), imported calendar blocks and patients added by visitors, unlocks the demo accounts and seeds again.
+    /// The catalog (clinics, doctors, schedules, procedures, seeded patients) is untouched.
+    /// </summary>
+    public async Task ResetAsync(CancellationToken cancellationToken = default)
+    {
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.Appointments.ExecuteDeleteAsync(cancellationToken);
+            await db.ExternalBlocks.ExecuteDeleteAsync(cancellationToken);
+            await db.Patients.Where(p => p.Id > SeedData.LastSeededPatientId).ExecuteDeleteAsync(cancellationToken);
+            await db.Users.ExecuteUpdateAsync(u => u.SetProperty(x => x.FailedSignInCount, 0).SetProperty(x => x.LockoutEndUtc, (DateTime?)null), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await SeedAsync(cancellationToken);
     }
 
     private static DateTime NthWorkingDay(DateTime today, int n)

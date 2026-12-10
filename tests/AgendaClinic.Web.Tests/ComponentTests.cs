@@ -104,6 +104,7 @@ public sealed class ComponentTests : BunitContext, IAsyncLifetime
         page.FindAll("button").First(b => b.TextContent.Contains("Recepción Chicó")).Click();
 
         page.WaitForAssertion(() => page.Markup.Should().Contain("Correo o contraseña incorrectos."));
+        page.FindAll("[data-testid=waking-up]").Should().NotBeEmpty("/health/ready did not answer 200, so the database may be waking up");
         handler.LastBody.Should().Contain("recepcion.chico@agendaclinic.demo");
         Services.GetRequiredService<SessionState>().IsSignedIn.Should().BeFalse();
         Services.GetRequiredService<NavigationManager>().Uri.Should().Be("http://localhost/", "a failed sign-in does not navigate");

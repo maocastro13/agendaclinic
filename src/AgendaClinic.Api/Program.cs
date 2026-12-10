@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using AgendaClinic.Api;
+using AgendaClinic.Api.Demo;
 using AgendaClinic.Api.Errors;
 using AgendaClinic.Api.Reminders;
 using AgendaClinic.Api.Observability;
@@ -72,6 +73,13 @@ if (reminderSettings.Enabled)
 {
     builder.Services.AddSingleton(reminderSettings);
     builder.Services.AddHostedService<ReminderWorker>();
+}
+
+if (builder.Configuration.GetValue<int?>("Demo:DailyResetHour") is { } resetHour)
+{
+    builder.Services.AddHostedService(sp => new DemoResetWorker(
+        sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<IClinicClock>(), sp.GetRequiredService<TimeProvider>(),
+        resetHour, sp.GetRequiredService<ILogger<DemoResetWorker>>()));
 }
 
 var requireHttps = builder.Configuration.GetValue("Http:RequireHttps", true);
