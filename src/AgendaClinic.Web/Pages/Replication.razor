@@ -1,0 +1,103 @@
+@page "/replicacion"
+@attribute [Authorize(Roles = "Admin,Reception")]
+@inject ApiClient Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Réplica manual · AgendaClinic</PageTitle>
+
+<MudText Typo="Typo.h5">Réplica manual</MudText>
+<MudText Typo="Typo.body2" Class="mb-3" Style="color: var(--mud-palette-text-secondary)">
+    Citas que hay que copiar a mano en clínicas externas sin integración (por ejemplo, otro consultorio del médico).
+    Se generan solas al reservar, mover o cancelar; marque cada una cuando la haya replicado.
+</MudText>
+
+<MudTable Items="_tasks" Loading="_loading" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <ToolBarContent>
+        <MudSwitch T="bool" Value="_pendingOnly" ValueChanged="OnPendingOnlyChangedAsync" Color="Color.Primary" Label="Mostrar solo pendientes" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Hecha</MudTh>
+        <MudTh>Clínica externa</MudTh>
+        <MudTh>Acción</MudTh>
+        <MudTh>Detalle</MudTh>
+        <MudTh>Creada</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Hecha">
+            <MudCheckBox T="bool" Value="@context.Done" ValueChanged="@(done => SetDoneAsync(context, done))" Color="Color.Primary" />
+        </MudTd>
+        <MudTd DataLabel="Clínica externa">@context.TargetExternalClinic</MudTd>
+        <MudTd DataLabel="Acción">
+            <MudChip T="string" Size="Size.Small" Color="@ActionColor(context.Action)" Variant="Variant.Outlined">@ActionLabel(context.Action)</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Detalle">@context.Payload</MudTd>
+        <MudTd DataLabel="Creada">@context.CreatedAt.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture)</MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No hay tareas de réplica.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<ReplicationTaskDto> _tasks = [];
+    private bool _pendingOnly = true;
+    private bool _loading;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task OnPendingOnlyChangedAsync(bool value)
+    {
+        _pendingOnly = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _tasks = await Api.GetReplicationTasksAsync(_pendingOnly);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SetDoneAsync(ReplicationTaskDto task, bool done)
+    {
+        try
+        {
+            var updated = await Api.SetReplicationDoneAsync(task.Id, done);
+            task.Done = updated.Done;
+            task.DoneAt = updated.DoneAt;
+            if (_pendingOnly && done)
+            {
+                _tasks.Remove(task);
+            }
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private static string ActionLabel(ReplicationActionKind action) => action switch
+    {
+        ReplicationActionKind.Create => "Crear",
+        ReplicationActionKind.Move => "Mover",
+        _ => "Cancelar",
+    };
+
+    private static Color ActionColor(ReplicationActionKind action) => action switch
+    {
+        ReplicationActionKind.Create => Color.Success,
+        ReplicationActionKind.Move => Color.Warning,
+        _ => Color.Error,
+    };
+}

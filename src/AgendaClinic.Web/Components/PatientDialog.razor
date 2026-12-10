@@ -1,0 +1,46 @@
+@* Registers a patient of the current clinic. *@
+@inject ApiClient Api
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_model.FullName" Label="Nombre completo" Variant="Variant.Outlined" Required="true" MaxLength="120" Class="mb-3" />
+        <MudTextField @bind-Value="_model.DocumentId" Label="Documento" Variant="Variant.Outlined" Required="true" MaxLength="30" Class="mb-3" />
+        <MudTextField @bind-Value="_model.Phone" Label="Teléfono" Variant="Variant.Outlined" Required="true" MaxLength="30" InputType="InputType.Telephone" Class="mb-3" />
+        <MudTextField @bind-Value="_model.Email" Label="Correo (opcional)" Variant="Variant.Outlined" MaxLength="120" InputType="InputType.Email" />
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private readonly CreatePatientRequest _model = new();
+    private string? _error;
+    private bool _busy;
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            MudDialog.Close(DialogResult.Ok(await Api.CreatePatientAsync(_model)));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

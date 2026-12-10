@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using AgendaClinic.Api;
 using AgendaClinic.Api.Errors;
 using AgendaClinic.Api.Observability;
 using AgendaClinic.Api.OpenApi;
@@ -120,7 +121,7 @@ app.UseAuthorization();
 app.MapAgendaHealthChecks();
 app.MapControllers();
 app.MapHub<AgendaHub>(AgendaHubContract.Route);
-app.MapGet("/", () => Results.Redirect(enableSwagger ? "/swagger" : HealthEndpoints.LivePath)).AllowAnonymous().ExcludeFromDescription();
+app.MapWebClient(useRateLimiter);
 
 app.Run();
 

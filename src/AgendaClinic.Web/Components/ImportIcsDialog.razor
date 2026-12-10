@@ -1,0 +1,87 @@
+@* Imports an external .ics calendar as busy blocks of a doctor. The browser reads the file; the server never fetches URLs (no SSRF). *@
+@inject ApiClient Api
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Los eventos del archivo bloquean la agenda de @Doctor.FullName (se ven en gris rayado). Volver a importar el mismo origen reemplaza los bloques anteriores.
+        </MudText>
+        <MudTextField @bind-Value="_source" Label="Origen (p. ej. Clínica del Norte)" Variant="Variant.Outlined" MaxLength="200" Class="mb-3" />
+        <MudFileUpload T="IBrowserFile" Accept=".ics,text/calendar" FilesChanged="ReadFileAsync" MaximumFileCount="1">
+            <CustomContent>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">Elegir archivo .ics</MudButton>
+            </CustomContent>
+        </MudFileUpload>
+        @if (_fileName is not null)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2">@_fileName</MudText>
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportAsync" Disabled="@(_busy || _content is null)">Importar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const long MaxBytes = 2 * 1024 * 1024;
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Doctor whose agenda receives the blocks.</summary>
+    [Parameter, EditorRequired]
+    public DoctorDto Doctor { get; set; } = default!;
+
+    private string _source = string.Empty;
+    private string? _fileName;
+    private string? _content;
+    private string? _error;
+    private bool _busy;
+
+    private async Task ReadFileAsync(IBrowserFile? file)
+    {
+        _error = null;
+        if (file is null)
+        {
+            return;
+        }
+
+        if (file.Size > MaxBytes)
+        {
+            _error = "El archivo supera 2 MB.";
+            return;
+        }
+
+        using var reader = new StreamReader(file.OpenReadStream(MaxBytes));
+        _content = await reader.ReadToEndAsync();
+        _fileName = file.Name;
+        if (string.IsNullOrWhiteSpace(_source))
+        {
+            _source = Path.GetFileNameWithoutExtension(file.Name);
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await Api.ImportIcsAsync(Doctor.Id, new ImportIcsRequest { Source = _source, Content = _content! });
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
