@@ -1,0 +1,310 @@
+@page "/"
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject SessionState Session
+@inject AgendaRealtime Realtime
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Agenda · AgendaClinic</PageTitle>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="6" lg="4" xl="3">
+        <MudPaper Elevation="1" Class="pa-2 mb-3">
+            <MudDatePicker PickerVariant="PickerVariant.Static" Date="_date" DateChanged="OnDateChangedAsync" Culture="@Spanish"
+                           PickerMonthChanged="OnMonthChangedAsync" AdditionalDateClassesFunc="DayClass" Elevation="0" Color="Color.Primary" />
+            <MudText Typo="Typo.caption" Class="px-2">Los días <span class="has-appointments">subrayados</span> tienen citas.</MudText>
+        </MudPaper>
+
+        <MudPaper Elevation="1" Class="pa-2">
+            <MudText Typo="Typo.subtitle2" Class="px-2 pt-1">Médicos de @Session.User?.ClinicName</MudText>
+            <MudList T="int" SelectionMode="SelectionMode.SingleSelection" SelectedValue="_doctorId" SelectedValueChanged="OnDoctorChangedAsync" Color="Color.Primary">
+                @foreach (var doctor in _doctors)
+                {
+                    <MudListItem T="int" Value="@doctor.Id">
+                        <div class="d-flex align-center gap-3">
+                            <MudAvatar Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@MainLayout.Initials(doctor.FullName)</MudAvatar>
+                            <div>
+                                <MudText Typo="Typo.body2"><b>@doctor.FullName</b></MudText>
+                                <MudText Typo="Typo.caption">@doctor.Specialty · @WorkingDays(doctor)</MudText>
+                            </div>
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6" lg="8" xl="9">
+        <div class="d-flex flex-wrap align-center gap-2 mb-3">
+            <div class="flex-grow-1">
+                <MudText Typo="Typo.h5">@(_doctor?.FullName ?? "Agenda")</MudText>
+                <MudText Typo="Typo.body2" Style="color: var(--mud-palette-text-secondary)">@LongDate(_date)</MudText>
+            </div>
+            <div class="d-flex align-center flex-nowrap">
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="@(() => OnDateChangedAsync(_date.AddDays(-1)))" aria-label="Día anterior" />
+                <MudButton Variant="Variant.Text" OnClick="@(() => OnDateChangedAsync(DateTime.Today))">Hoy</MudButton>
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="@(() => OnDateChangedAsync(_date.AddDays(1)))" aria-label="Día siguiente" />
+            </div>
+            @if (Session.CanManageAgenda && _doctor is not null)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAppointmentAsync">Nueva cita</MudButton>
+            }
+        </div>
+
+        <div class="d-flex flex-wrap align-center gap-4 mb-3">
+            <MudSwitch T="bool" Value="_includeBusy" ValueChanged="OnIncludeBusyChangedAsync" Color="Color.Primary" Label="Mostrar ocupados de otras sedes" />
+            <MudSwitch T="bool" @bind-Value="_showCancelled" Color="Color.Primary" Label="Mostrar canceladas" />
+            <MudSpacer />
+            @if (_doctor?.BusyFeedPath is not null)
+            {
+                <MudTooltip Text="Feed iCalendar de ocupación, sin datos de pacientes: se puede suscribir desde Google Calendar u Outlook.">
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Link" OnClick="CopyFeedAsync">Copiar enlace .ics</MudButton>
+                </MudTooltip>
+            }
+            @if (Session.CanManageAgenda && _doctor is not null)
+            {
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="ImportIcsAsync">Importar .ics</MudButton>
+            }
+        </div>
+
+        @if (_loading)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-3" />
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <AgendaTimeline Agenda="_agenda" ShowCancelled="_showCancelled" OnOpen="OpenAppointmentAsync" />
+    </MudItem>
+</MudGrid>
+
+@code {
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
+
+    private List<DoctorDto> _doctors = [];
+    private List<ProcedureDto> _procedures = [];
+    private DoctorDto? _doctor;
+    private int _doctorId;
+    private DateTime _date = DateTime.Today;
+    private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private HashSet<DateTime> _daysWithAppointments = [];
+    private AgendaDto _agenda = new();
+    private bool _includeBusy = true;
+    private bool _showCancelled;
+    private bool _loading;
+    private string? _error;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Realtime.AgendaChanged += OnAgendaChangedAsync;
+        try
+        {
+            var doctors = Api.GetDoctorsAsync(Session.User!.ClinicId);
+            var procedures = Api.GetProceduresAsync();
+            _doctors = await doctors;
+            _procedures = await procedures;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+
+        // Doctors only see their own agenda (the API enforces it as well).
+        if (Session.User?.DoctorId is { } own)
+        {
+            _doctors = _doctors.Where(d => d.Id == own).ToList();
+        }
+
+        if (_doctors.FirstOrDefault() is { } first)
+        {
+            await SelectDoctorAsync(first.Id);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        Realtime.AgendaChanged -= OnAgendaChangedAsync;
+        return ValueTask.CompletedTask;
+    }
+
+    private async Task SelectDoctorAsync(int doctorId)
+    {
+        _doctorId = doctorId;
+        _doctor = _doctors.FirstOrDefault(d => d.Id == doctorId);
+        await Task.WhenAll(LoadAgendaAsync(), LoadDaysAsync());
+        await Realtime.FollowDoctorAsync(doctorId);
+    }
+
+    private Task OnDoctorChangedAsync(int doctorId) => doctorId == 0 || doctorId == _doctorId ? Task.CompletedTask : SelectDoctorAsync(doctorId);
+
+    private async Task OnDateChangedAsync(DateTime? date)
+    {
+        if (date is not { } value)
+        {
+            return;
+        }
+
+        _date = value.Date;
+        var month = new DateTime(_date.Year, _date.Month, 1);
+        if (month != _month)
+        {
+            _month = month;
+            await LoadDaysAsync();
+        }
+
+        await LoadAgendaAsync();
+    }
+
+    private async Task OnMonthChangedAsync(DateTime? month)
+    {
+        if (month is { } value)
+        {
+            _month = new DateTime(value.Year, value.Month, 1);
+            await LoadDaysAsync();
+        }
+    }
+
+    private async Task OnIncludeBusyChangedAsync(bool value)
+    {
+        _includeBusy = value;
+        await LoadAgendaAsync();
+    }
+
+    private async Task LoadAgendaAsync()
+    {
+        if (_doctor is null)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            _agenda = await Api.GetAgendaAsync(_date, _doctor.Id, _includeBusy);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadDaysAsync()
+    {
+        if (_doctor is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _daysWithAppointments = (await Api.GetDaysWithAppointmentsAsync(_month.Year, _month.Month, _doctor.Id)).Select(d => d.Date).ToHashSet();
+        }
+        catch (ApiException)
+        {
+            _daysWithAppointments = [];
+        }
+    }
+
+    private async Task OnAgendaChangedAsync(AgendaChangedEvent change)
+    {
+        if (change.DoctorId != _doctorId)
+        {
+            return;
+        }
+
+        var touchesThisDay = change.Start.Date == _date || change.PreviousStart?.Date == _date;
+        if (touchesThisDay)
+        {
+            await LoadAgendaAsync();
+        }
+
+        await LoadDaysAsync();
+        if (change.ClinicId != Session.User?.ClinicId)
+        {
+            Snackbar.Add($"Otra sede {ChangeVerb(change.Kind)} una cita el {LongDate(change.Start)} a las {change.Start:HH:mm}.", Severity.Info);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task NewAppointmentAsync()
+    {
+        var start = _date.Date + (_date.Date == DateTime.Today && DateTime.Now.Hour >= 8 ? TimeSpan.FromHours(DateTime.Now.Hour + 1) : TimeSpan.FromHours(8));
+        var parameters = new DialogParameters<AppointmentDialog>
+        {
+            { x => x.Doctor, _doctor! },
+            { x => x.Procedures, _procedures },
+            { x => x.InitialStart, start },
+        };
+        await ShowAppointmentDialogAsync(parameters);
+    }
+
+    private async Task OpenAppointmentAsync(AppointmentDto appointment)
+    {
+        var parameters = new DialogParameters<AppointmentDialog>
+        {
+            { x => x.Doctor, _doctor! },
+            { x => x.Procedures, _procedures },
+            { x => x.Existing, appointment },
+            { x => x.ReadOnly, !Session.CanManageAgenda },
+        };
+        await ShowAppointmentDialogAsync(parameters);
+    }
+
+    private async Task ShowAppointmentDialogAsync(DialogParameters<AppointmentDialog> parameters)
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
+        var dialog = await Dialogs.ShowAsync<AppointmentDialog>(null, parameters, options);
+        if (await dialog.Result is { Canceled: false, Data: AppointmentDto saved })
+        {
+            await OnDateChangedAsync(saved.Start.Date);
+            await LoadDaysAsync();
+        }
+    }
+
+    private async Task ImportIcsAsync()
+    {
+        var parameters = new DialogParameters<ImportIcsDialog> { { x => x.Doctor, _doctor! } };
+        var dialog = await Dialogs.ShowAsync<ImportIcsDialog>("Importar calendario externo", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false, Data: ImportIcsResult result })
+        {
+            Snackbar.Add($"Importados {result.Imported} bloques (reemplazados {result.Replaced}).", Severity.Success);
+            await LoadAgendaAsync();
+        }
+    }
+
+    private async Task CopyFeedAsync()
+    {
+        var url = Navigation.ToAbsoluteUri(_doctor!.BusyFeedPath!.TrimStart('/')).ToString();
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+        Snackbar.Add("Enlace .ics copiado.", Severity.Success);
+    }
+
+    private string DayClass(DateTime day) => _daysWithAppointments.Contains(day.Date) ? "has-appointments" : string.Empty;
+
+    private static string LongDate(DateTime date) => date.ToString("dddd d 'de' MMMM 'de' yyyy", Spanish);
+
+    private static string WorkingDays(DoctorDto doctor) =>
+        string.Join(" ", doctor.WorkingDaysAtCurrentClinic.Select(d => Spanish.DateTimeFormat.GetAbbreviatedDayName(d)));
+
+    private static string ChangeVerb(AgendaChangeKind kind) => kind switch
+    {
+        AgendaChangeKind.Created => "reservó",
+        AgendaChangeKind.Cancelled => "canceló",
+        _ => "movió",
+    };
+}

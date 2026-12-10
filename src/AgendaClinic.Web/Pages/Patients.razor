@@ -1,0 +1,80 @@
+@page "/pacientes"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SessionState Session
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Pacientes · AgendaClinic</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-3">
+    <MudText Typo="Typo.h5" Class="flex-grow-1">Pacientes de @Session.User?.ClinicName</MudText>
+    @if (Session.CanManageAgenda)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="NewPatientAsync">Nuevo paciente</MudButton>
+    }
+</div>
+
+<MudTable Items="_patients" Loading="_loading" Hover="true" Dense="true" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <ToolBarContent>
+        <MudTextField T="string" Value="_search" ValueChanged="OnSearchChangedAsync" Placeholder="Buscar por nombre o documento" Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search" DebounceInterval="300" Immediate="true" Class="mt-0" Clearable="true" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Nombre</MudTh>
+        <MudTh>Documento</MudTh>
+        <MudTh>Teléfono</MudTh>
+        <MudTh>Correo</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Nombre">@context.FullName</MudTd>
+        <MudTd DataLabel="Documento">@context.DocumentId</MudTd>
+        <MudTd DataLabel="Teléfono">@context.Phone</MudTd>
+        <MudTd DataLabel="Correo">@context.Email</MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No hay pacientes que coincidan.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<PatientDto> _patients = [];
+    private string _search = string.Empty;
+    private bool _loading;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task OnSearchChangedAsync(string value)
+    {
+        _search = value ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _patients = await Api.SearchPatientsAsync(_search);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task NewPatientAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<PatientDialog>("Nuevo paciente");
+        if (await dialog.Result is { Canceled: false, Data: PatientDto created })
+        {
+            Snackbar.Add($"Paciente {created.FullName} registrado.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

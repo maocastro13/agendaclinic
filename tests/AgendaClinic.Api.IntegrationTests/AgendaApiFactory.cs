@@ -48,6 +48,8 @@ public sealed class AgendaApiFactory : WebApplicationFactory<Program>, IAsyncLif
         };
 
         builder.UseEnvironment("Testing");
+        // Serve the Blazor client from its build output, as Development does by default.
+        builder.UseStaticWebAssets();
         builder.UseSetting("ConnectionStrings:AgendaClinic", connection.ConnectionString);
         builder.UseSetting("Api:EnableSwagger", "true");
         builder.UseSetting("Http:RequireHttps", "false");

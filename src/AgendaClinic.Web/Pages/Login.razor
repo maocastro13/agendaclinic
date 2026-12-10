@@ -1,0 +1,115 @@
+@page "/login"
+@layout EmptyLayout
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+
+<PageTitle>Iniciar sesión · AgendaClinic</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex flex-column justify-center" Style="min-height: 100vh">
+    <MudPaper Elevation="3" Class="pa-8">
+        <div class="d-flex align-center gap-3 mb-2">
+            <MudIcon Icon="@Icons.Material.Filled.EventAvailable" Color="Color.Primary" Size="Size.Large" />
+            <MudText Typo="Typo.h4" Color="Color.Primary">AgendaClinic</MudText>
+        </div>
+        <MudText Typo="Typo.body1" Class="mb-6">
+            Agenda médica centralizada para clínicas con varias sedes: sin overbooking, sincronizada en tiempo real.
+        </MudText>
+
+        @if (Expired)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">Su sesión expiró. Inicie sesión de nuevo.</MudAlert>
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">@_error</MudAlert>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <MudTextField @bind-Value="_model.Email" Label="Correo" Variant="Variant.Outlined" InputType="InputType.Email"
+                          Required="true" RequiredError="Escriba su correo." autocomplete="username" Class="mb-3" />
+            <MudTextField @bind-Value="_model.Password" Label="Contraseña" Variant="Variant.Outlined" InputType="InputType.Password"
+                          Required="true" RequiredError="Escriba su contraseña." autocomplete="current-password" Class="mb-4" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" Disabled="_busy">
+                @if (_busy)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Entrar
+            </MudButton>
+        </EditForm>
+
+        <MudDivider Class="my-6" />
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">Probar la demo</MudText>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Entre con un clic como uno de estos usuarios (contraseña <code>Demo2026!</code>). Abra dos pestañas con sedes distintas para ver la sincronización en vivo.
+        </MudText>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var demo in DemoAccounts)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@demo.Icon"
+                           Disabled="_busy" OnClick="@(() => SignInAsDemoAsync(demo.Email))">@demo.Label</MudButton>
+            }
+        </div>
+    </MudPaper>
+    <MudText Typo="Typo.caption" Align="Align.Center" Class="mt-4">
+        Proyecto de portafolio · ASP.NET Core 10, Blazor WebAssembly, SignalR y SQL Server ·
+        <MudLink Href="https://github.com/maocastro13/agendaclinic" Target="_blank" Typo="Typo.caption">código en GitHub</MudLink>
+    </MudText>
+</MudContainer>
+
+@code {
+    /// <summary>Demo accounts listed on the page.</summary>
+    public static readonly IReadOnlyList<(string Label, string Email, string Icon)> DemoAccounts =
+    [
+        ("Recepción Chicó", "recepcion.chico@agendaclinic.demo", Icons.Material.Filled.SupportAgent),
+        ("Recepción Usaquén", "recepcion.usaquen@agendaclinic.demo", Icons.Material.Filled.SupportAgent),
+        ("Dra. Pérez (médico)", "dra.perez@agendaclinic.demo", Icons.Material.Filled.MedicalServices),
+        ("Administración", "admin@agendaclinic.demo", Icons.Material.Filled.AdminPanelSettings),
+    ];
+
+    private const string DemoPassword = "Demo2026!";
+
+    private readonly LoginRequest _model = new();
+    private string? _error;
+    private bool _busy;
+
+    /// <summary>Page to return to after signing in.</summary>
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    /// <summary>Whether the previous session expired.</summary>
+    [SupplyParameterFromQuery(Name = "expired")]
+    public bool Expired { get; set; }
+
+    private Task SignInAsDemoAsync(string email)
+    {
+        _model.Email = email;
+        _model.Password = DemoPassword;
+        return SubmitAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Session.SetAsync(await Api.LoginAsync(_model));
+            // Only local paths: never redirect to another site taken from the query string.
+            var target = !string.IsNullOrEmpty(ReturnUrl) && !ReturnUrl.Contains("//", StringComparison.Ordinal) && !ReturnUrl.StartsWith("login", StringComparison.OrdinalIgnoreCase)
+                ? ReturnUrl
+                : string.Empty;
+            Navigation.NavigateTo(target);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

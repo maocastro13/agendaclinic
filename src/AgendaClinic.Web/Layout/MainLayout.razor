@@ -1,0 +1,176 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionState Session
+@inject ApiClient Api
+@inject AgendaRealtime Realtime
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudThemeProvider Theme="AgendaTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider CloseOnEscapeKey="true" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => _drawerOpen = !_drawerOpen)" aria-label="Menú" />
+        <MudIcon Icon="@Icons.Material.Filled.EventAvailable" Class="mx-2" />
+        <MudText Typo="Typo.h6" Class="d-none d-sm-flex">AgendaClinic</MudText>
+        <MudSpacer />
+
+        @if (Session.User is { } user)
+        {
+            @if (Realtime.Status != RealtimeStatus.Offline)
+            {
+                <MudTooltip Text="@RealtimeTooltip">
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Inherit" Style="color: inherit; border-color: rgba(255,255,255,.6)" Icon="@RealtimeIcon" Class="d-none d-md-flex">@RealtimeLabel</MudChip>
+                </MudTooltip>
+            }
+
+            @if (user.AllowedClinicIds.Count > 1)
+            {
+                <MudMenu Label="@user.ClinicName" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Color="Color.Inherit" Variant="Variant.Text" Class="mx-2" aria-label="Cambiar de sede">
+                    @foreach (var clinic in _clinics.Where(c => user.AllowedClinicIds.Contains(c.Id)))
+                    {
+                        <MudMenuItem OnClick="@(() => SwitchClinicAsync(clinic.Id))" Disabled="@(clinic.Id == user.ClinicId)">@clinic.Name</MudMenuItem>
+                    }
+                </MudMenu>
+            }
+            else
+            {
+                <MudText Class="mx-3">@user.ClinicName</MudText>
+            }
+
+            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Cuenta">
+                <ActivatorContent>
+                    <MudAvatar Color="Color.Secondary" Size="Size.Small">@Initials(user.DisplayName)</MudAvatar>
+                </ActivatorContent>
+                <ChildContent>
+                    <MudMenuItem Disabled="true">
+                        <MudText Typo="Typo.body2"><b>@user.DisplayName</b></MudText>
+                        <MudText Typo="Typo.caption">@RoleLabel(user.Role) · @user.Email</MudText>
+                    </MudMenuItem>
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync">Cerrar sesión</MudMenuItem>
+                </ChildContent>
+            </MudMenu>
+        }
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Variant="@DrawerVariant.Responsive">
+        <MudNavMenu Class="mt-2">
+            <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.CalendarMonth">Agenda</MudNavLink>
+            <MudNavLink Href="pacientes" Icon="@Icons.Material.Filled.People">Pacientes</MudNavLink>
+            @if (Session.CanManageAgenda)
+            {
+                <MudNavLink Href="replicacion" Icon="@Icons.Material.Filled.SyncAlt">Réplica manual</MudNavLink>
+            }
+        </MudNavMenu>
+        <MudDivider Class="my-2" />
+        <MudText Typo="Typo.caption" Class="px-4" Style="color: var(--mud-palette-text-secondary)">
+            Demo de portafolio. Los datos se reinician a diario.
+        </MudText>
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private List<ClinicDto> _clinics = [];
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnSessionChanged;
+        Realtime.StatusChanged += OnRealtimeChanged;
+        await LoadClinicsAsync();
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        Realtime.StatusChanged -= OnRealtimeChanged;
+    }
+
+    private async Task LoadClinicsAsync()
+    {
+        if (!Session.IsSignedIn)
+        {
+            return;
+        }
+
+        try
+        {
+            _clinics = await Api.GetClinicsAsync();
+        }
+        catch (ApiException)
+        {
+            _clinics = [];
+        }
+    }
+
+    private async Task SwitchClinicAsync(int clinicId)
+    {
+        try
+        {
+            await Session.SetAsync(await Api.SwitchClinicAsync(clinicId));
+            await Realtime.DisconnectAsync();
+            Snackbar.Add($"Ahora actúa como {Session.User?.ClinicName}.", Severity.Info);
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: false, replace: true);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await Realtime.DisconnectAsync();
+        await Session.SignOutAsync();
+        Navigation.NavigateTo("login");
+    }
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnRealtimeChanged() => InvokeAsync(StateHasChanged);
+
+    private string RealtimeLabel => Realtime.Status switch
+    {
+        RealtimeStatus.Live => "En vivo",
+        RealtimeStatus.Connecting => "Conectando…",
+        _ => "Sin conexión en vivo",
+    };
+
+    private string RealtimeIcon => Realtime.Status switch
+    {
+        RealtimeStatus.Live => Icons.Material.Filled.Wifi,
+        RealtimeStatus.Connecting => Icons.Material.Filled.Sync,
+        _ => Icons.Material.Filled.WifiOff,
+    };
+
+    private string RealtimeTooltip => Realtime.Status == RealtimeStatus.Live
+        ? "Los cambios de cualquier sede aparecen al instante (SignalR)."
+        : "Sin canal en vivo: la agenda se actualiza al recargar.";
+
+    /// <summary>Spanish label of a role.</summary>
+    public static string RoleLabel(string role) => role switch
+    {
+        AuthRoles.Admin => "Administración",
+        AuthRoles.Doctor => "Médico",
+        _ => "Recepción",
+    };
+
+    /// <summary>Up to two initials of a name, skipping titles such as "Dra.".</summary>
+    public static string Initials(string name) => string.Concat(
+        name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => !w.EndsWith('.'))
+            .Take(2)
+            .Select(w => char.ToUpperInvariant(w[0])));
+}

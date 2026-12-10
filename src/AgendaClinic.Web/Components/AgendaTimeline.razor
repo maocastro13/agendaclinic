@@ -1,0 +1,83 @@
+@* One day of a doctor: own appointments with detail, other clinics and external calendars as anonymous busy time. *@
+
+@if (Items.Count == 0)
+{
+    <MudPaper Outlined="true" Class="pa-8 d-flex flex-column align-center" data-testid="empty-day">
+        <MudIcon Icon="@Icons.Material.Filled.EventBusy" Size="Size.Large" Color="Color.Default" />
+        <MudText Class="mt-2">Sin citas este día.</MudText>
+    </MudPaper>
+}
+else
+{
+    <MudStack Spacing="2">
+        @foreach (var item in Items)
+        {
+            if (item.Appointment is { } a)
+            {
+                <MudPaper Elevation="1" Class="@CardClass(a)" Style="@($"border-left: 6px solid {a.ProcedureColor}; cursor: {(OnOpen.HasDelegate ? "pointer" : "default")}")"
+                          @onclick="@(() => OnOpen.InvokeAsync(a))" data-testid="appointment">
+                    <div class="d-flex flex-wrap align-center gap-3 pa-3">
+                        <MudText Typo="Typo.subtitle1" Style="min-width: 7.5rem"><b>@Time(a.Start)–@Time(a.End)</b></MudText>
+                        <div class="flex-grow-1">
+                            <MudText Typo="Typo.subtitle1">@a.PatientName</MudText>
+                            <MudText Typo="Typo.body2" Style="color: var(--mud-palette-text-secondary)">
+                                @a.ProcedureName · ocupa hasta @Time(a.OccupiedEnd)
+                            </MudText>
+                        </div>
+                        @if (a.Type == AppointmentType.Virtual)
+                        {
+                            <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Videocam" Color="Color.Info" Variant="Variant.Text">Virtual</MudChip>
+                        }
+                        @if (a.Status == AppointmentStatus.Cancelled)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">Cancelada</MudChip>
+                        }
+                        @foreach (var service in a.Services)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@service</MudChip>
+                        }
+                    </div>
+                </MudPaper>
+            }
+            else if (item.Busy is { } b)
+            {
+                <MudPaper Outlined="true" Class="pa-3" Style="@BusyStyle(b)" data-testid="busy-block">
+                    <div class="d-flex align-center gap-3">
+                        <MudText Typo="Typo.subtitle1" Style="min-width: 7.5rem">@Time(b.Start)–@Time(b.End)</MudText>
+                        <MudIcon Icon="@(b.Kind == BusyBlockKind.External ? Icons.Material.Filled.CloudSync : Icons.Material.Filled.Lock)" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">@b.Label</MudText>
+                    </div>
+                </MudPaper>
+            }
+        }
+    </MudStack>
+}
+
+@code {
+    /// <summary>Agenda of the day.</summary>
+    [Parameter, EditorRequired]
+    public AgendaDto Agenda { get; set; } = new();
+
+    /// <summary>Whether cancelled appointments are listed.</summary>
+    [Parameter]
+    public bool ShowCancelled { get; set; }
+
+    /// <summary>Called when an own appointment is clicked.</summary>
+    [Parameter]
+    public EventCallback<AppointmentDto> OnOpen { get; set; }
+
+    private List<(DateTime Start, AppointmentDto? Appointment, BusyBlockDto? Busy)> Items =>
+        Agenda.Appointments.Where(a => ShowCancelled || a.Status != AppointmentStatus.Cancelled)
+            .Select(a => (a.Start, (AppointmentDto?)a, (BusyBlockDto?)null))
+            .Concat(Agenda.BusyBlocks.Select(b => (b.Start, (AppointmentDto?)null, (BusyBlockDto?)b)))
+            .OrderBy(i => i.Item1)
+            .ToList();
+
+    private static string Time(DateTime value) => value.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static string CardClass(AppointmentDto a) => a.Status == AppointmentStatus.Cancelled ? "mud-theme-transparent" : string.Empty;
+
+    private static string BusyStyle(BusyBlockDto b) => b.Kind == BusyBlockKind.External
+        ? "background: repeating-linear-gradient(135deg, #eceff1, #eceff1 8px, #f7f9fa 8px, #f7f9fa 16px); color: #546e7a"
+        : "background: #eceff1; color: #546e7a";
+}

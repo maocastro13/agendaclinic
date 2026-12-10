@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
@@ -19,6 +20,7 @@
     <ProjectReference Include="..\AgendaClinic.Infrastructure\AgendaClinic.Infrastructure.csproj" />
     <ProjectReference Include="..\AgendaClinic.Application\AgendaClinic.Application.csproj" />
     <ProjectReference Include="..\AgendaClinic.Contracts\AgendaClinic.Contracts.csproj" />
+    <ProjectReference Include="..\AgendaClinic.Web\AgendaClinic.Web.csproj" />
   </ItemGroup>
 
 </Project>

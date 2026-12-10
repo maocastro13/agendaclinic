@@ -1,0 +1,298 @@
+@* Create or edit an appointment. Shows free slots before saving and explains 409 conflicts with the next free time. *@
+@inject ApiClient Api
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsEdit ? "Cita" : "Nueva cita") · @Doctor.FullName</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (ReadOnly)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">Vista de solo lectura.</MudAlert>
+        }
+
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="8">
+                @if (IsEdit)
+                {
+                    <MudTextField T="string" Value="@Existing!.PatientName" Label="Paciente" ReadOnly="true" Variant="Variant.Outlined" />
+                }
+                else
+                {
+                    <MudAutocomplete T="PatientDto" @bind-Value="_patient" Label="Paciente" Variant="Variant.Outlined"
+                                     SearchFunc="SearchPatientsAsync" ToStringFunc="@(p => p is null ? string.Empty : $"{p.FullName} · {p.DocumentId}")"
+                                     DebounceInterval="300" ResetValueOnEmptyText="true" Required="true" RequiredError="Seleccione un paciente." />
+                }
+            </MudItem>
+            <MudItem xs="12" sm="4" Class="d-flex align-center">
+                @if (!IsEdit && !ReadOnly)
+                {
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="NewPatientAsync">Nuevo paciente</MudButton>
+                }
+            </MudItem>
+
+            <MudItem xs="12" sm="6">
+                <MudSelect T="int" @bind-Value="_procedureId" Label="Procedimiento" Variant="Variant.Outlined" ReadOnly="ReadOnly">
+                    @foreach (var p in Procedures)
+                    {
+                        <MudSelectItem T="int" Value="@p.Id">@p.Name (@p.DurationMinutes min + @p.BufferAfterMinutes)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_date" Editable="true" Label="Fecha" Variant="Variant.Outlined" ReadOnly="ReadOnly" DateFormat="dd/MM/yyyy" Culture="@Spanish" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudTimePicker @bind-Time="_time" Editable="true" Label="Hora" Variant="Variant.Outlined" ReadOnly="ReadOnly" AmPm="false" MinuteSelectionStep="5" />
+            </MudItem>
+
+            @if (!ReadOnly)
+            {
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.EventAvailable" OnClick="LoadSlotsAsync" Disabled="_busy">Ver horarios libres</MudButton>
+                    @if (_slots is { Count: > 0 })
+                    {
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            @foreach (var slot in _slots)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="@(slot.TimeOfDay == _time ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                         OnClick="@(() => UseStart(slot))">@slot.ToString("HH:mm", CultureInfo.InvariantCulture)</MudChip>
+                            }
+                        </div>
+                    }
+                    else if (_slots is { Count: 0 })
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-1">No hay horarios libres ese día para este procedimiento.</MudText>
+                    }
+                </MudItem>
+            }
+
+            <MudItem xs="12" sm="6">
+                <MudRadioGroup T="AppointmentType" @bind-Value="_type" ReadOnly="ReadOnly">
+                    <MudRadio T="AppointmentType" Value="AppointmentType.InPerson" Color="Color.Primary">Presencial</MudRadio>
+                    <MudRadio T="AppointmentType" Value="AppointmentType.Virtual" Color="Color.Primary">Virtual</MudRadio>
+                </MudRadioGroup>
+            </MudItem>
+            <MudItem xs="12" sm="6" Class="d-flex align-center">
+                <MudSwitch T="bool" @bind-Value="_sendReminder" Color="Color.Primary" ReadOnly="ReadOnly" Label="Enviar recordatorio" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudText Typo="Typo.caption">Servicios adicionales</MudText>
+                <MudChipSet T="string" @bind-SelectedValues="_services" SelectionMode="SelectionMode.MultiSelection" ReadOnly="ReadOnly" CheckMark="true">
+                    @foreach (var service in AdditionalServices)
+                    {
+                        <MudChip T="string" Value="@service" Variant="Variant.Outlined" Color="Color.Primary">@service</MudChip>
+                    }
+                </MudChipSet>
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_notes" Label="Notas" Variant="Variant.Outlined" Lines="2" MaxLength="500" Counter="500" ReadOnly="ReadOnly" />
+            </MudItem>
+        </MudGrid>
+
+        @if (_conflict is not null)
+        {
+            <ConflictPanel Conflict="_conflict" OnUseNext="UseStart" />
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (IsEdit && !ReadOnly && Existing!.Status == AppointmentStatus.Booked)
+        {
+            <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.EventBusy" OnClick="CancelAppointmentAsync" Disabled="_busy" Class="mr-auto">Cancelar cita</MudButton>
+        }
+        <MudButton OnClick="@(() => MudDialog.Cancel())">Cerrar</MudButton>
+        @if (!ReadOnly)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">@(IsEdit ? "Guardar cambios" : "Reservar")</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>Services offered as extras (same list as the desktop client).</summary>
+    public static readonly string[] AdditionalServices = ["Anestesia local", "Valoración previa", "Kit posoperatorio", "Fotografía clínica", "Seguimiento virtual"];
+
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Doctor of the agenda.</summary>
+    [Parameter, EditorRequired]
+    public DoctorDto Doctor { get; set; } = default!;
+
+    /// <summary>Procedure catalog.</summary>
+    [Parameter, EditorRequired]
+    public List<ProcedureDto> Procedures { get; set; } = [];
+
+    /// <summary>Appointment to edit, or null to create one.</summary>
+    [Parameter]
+    public AppointmentDto? Existing { get; set; }
+
+    /// <summary>Initial date and time when creating.</summary>
+    [Parameter]
+    public DateTime InitialStart { get; set; }
+
+    /// <summary>Doctors cannot change anything.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private bool IsEdit => Existing is not null;
+
+    private PatientDto? _patient;
+    private int _procedureId;
+    private DateTime? _date;
+    private TimeSpan? _time;
+    private AppointmentType _type;
+    private bool _sendReminder = true;
+    private IReadOnlyCollection<string> _services = [];
+    private string? _notes;
+    private List<DateTime>? _slots;
+    private ScheduleConflictResponse? _conflict;
+    private string? _error;
+    private bool _busy;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        var start = Existing?.Start ?? InitialStart;
+        _date = start.Date;
+        _time = start.TimeOfDay;
+        _procedureId = Existing?.ProcedureId ?? Procedures.FirstOrDefault()?.Id ?? 0;
+        _type = Existing?.Type ?? AppointmentType.InPerson;
+        _sendReminder = Existing?.SendReminder ?? true;
+        _services = Existing?.Services.ToList() ?? [];
+        _notes = Existing?.Notes;
+    }
+
+    private async Task<IEnumerable<PatientDto>> SearchPatientsAsync(string text, CancellationToken ct)
+    {
+        try
+        {
+            return await Api.SearchPatientsAsync(text, ct);
+        }
+        catch (ApiException)
+        {
+            return [];
+        }
+    }
+
+    private async Task NewPatientAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<PatientDialog>("Nuevo paciente");
+        if (await dialog.Result is { Canceled: false, Data: PatientDto created })
+        {
+            _patient = created;
+        }
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        if (_date is not { } date || _procedureId == 0)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _slots = (await Api.GetAvailabilityAsync(Doctor.Id, date, _procedureId)).Slots;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void UseStart(DateTime start)
+    {
+        _date = start.Date;
+        _time = start.TimeOfDay;
+        _conflict = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _conflict = null;
+        if (_date is not { } date || _time is not { } time)
+        {
+            _error = "Indique la fecha y la hora.";
+            return;
+        }
+
+        if (!IsEdit && _patient is null)
+        {
+            _error = "Seleccione un paciente.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var start = date.Date + time;
+            AppointmentDto saved = IsEdit
+                ? await Api.UpdateAppointmentAsync(Existing!.Id, new UpdateAppointmentRequest
+                {
+                    Start = start, ProcedureId = _procedureId, Type = _type, SendReminder = _sendReminder, Notes = _notes, Services = _services.ToList(),
+                })
+                : await Api.CreateAppointmentAsync(new CreateAppointmentRequest
+                {
+                    DoctorId = Doctor.Id, PatientId = _patient!.Id, ProcedureId = _procedureId, Start = start,
+                    Type = _type, SendReminder = _sendReminder, Notes = _notes, Services = _services.ToList(),
+                });
+            Snackbar.Add(IsEdit ? "Cita actualizada." : "Cita reservada.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(saved));
+        }
+        catch (ApiException ex) when (ex.Conflict is not null)
+        {
+            _conflict = ex.Conflict;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CancelAppointmentAsync()
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Cancelar cita",
+            $"¿Cancelar la cita de {Existing!.PatientName}? Queda en el historial como cancelada y el horario se libera.",
+            yesText: "Sí, cancelar", cancelText: "No");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var cancelled = await Api.CancelAppointmentAsync(Existing.Id);
+            Snackbar.Add("Cita cancelada.", Severity.Info);
+            MudDialog.Close(DialogResult.Ok(cancelled));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,42 @@
+@* Explains why the API rejected a time (409) and offers the next free start it computed. *@
+
+<MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="my-3" data-testid="conflict-panel">
+    <MudText Typo="Typo.subtitle2">@Conflict.Message</MudText>
+    <ul class="mt-1 mb-2" style="padding-left: 1.2rem">
+        @foreach (var violation in Conflict.Violations)
+        {
+            <li data-testid="violation">
+                @violation.Message
+                @if (violation.ConflictStart is { } start && violation.ConflictEnd is { } end)
+                {
+                    <span style="opacity:.75"> (@start.ToString("HH:mm", CultureInfo.InvariantCulture)–@end.ToString("HH:mm", CultureInfo.InvariantCulture))</span>
+                }
+            </li>
+        }
+    </ul>
+    @if (Conflict.NextAvailableStart is { } next)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Schedule"
+                   OnClick="@(() => OnUseNext.InvokeAsync(next))" data-testid="use-next">
+            Usar próximo horario libre: @FormatNext(next)
+        </MudButton>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2">No hay otro horario libre ese día; pruebe otra fecha.</MudText>
+    }
+</MudAlert>
+
+@code {
+    /// <summary>The 409 body returned by the API.</summary>
+    [Parameter, EditorRequired]
+    public ScheduleConflictResponse Conflict { get; set; } = default!;
+
+    /// <summary>Called with <see cref="ScheduleConflictResponse.NextAvailableStart"/> when the user accepts it.</summary>
+    [Parameter]
+    public EventCallback<DateTime> OnUseNext { get; set; }
+
+    /// <summary>"lun 07 dic, 09:45" in Spanish.</summary>
+    public static string FormatNext(DateTime value) =>
+        value.ToString("ddd dd MMM, HH:mm", CultureInfo.GetCultureInfo("es-CO"));
+}

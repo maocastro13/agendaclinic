@@ -7,8 +7,10 @@
       "src\\AgendaClinic.Application\\AgendaClinic.Application.csproj",
       "src\\AgendaClinic.Infrastructure\\AgendaClinic.Infrastructure.csproj",
       "src\\AgendaClinic.Api\\AgendaClinic.Api.csproj",
+      "src\\AgendaClinic.Web\\AgendaClinic.Web.csproj",
       "tests\\AgendaClinic.Domain.Tests\\AgendaClinic.Domain.Tests.csproj",
-      "tests\\AgendaClinic.Api.IntegrationTests\\AgendaClinic.Api.IntegrationTests.csproj"
+      "tests\\AgendaClinic.Api.IntegrationTests\\AgendaClinic.Api.IntegrationTests.csproj",
+      "tests\\AgendaClinic.Web.Tests\\AgendaClinic.Web.Tests.csproj"
     ]
   }
 }
