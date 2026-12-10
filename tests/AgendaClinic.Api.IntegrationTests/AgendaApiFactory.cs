@@ -7,6 +7,7 @@ using AgendaClinic.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -30,11 +31,28 @@ public sealed class AgendaApiFactory : WebApplicationFactory<Program>, IAsyncLif
 
     public FakeTimeProvider Clock { get; } = new(FixedUtcNow);
 
+    /// <summary>
+    /// Environment variable with a SQL Server connection string (without database) to run the tests against,
+    /// e.g. a Linux container in CI. When unset, SQL Server LocalDB is used.
+    /// </summary>
+    public const string SqlServerVariable = "AGENDACLINIC_TEST_SQLSERVER";
+
+    private const string LocalDb = "Server=(localdb)\\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        var server = Environment.GetEnvironmentVariable(SqlServerVariable);
+        var connection = new SqlConnectionStringBuilder(string.IsNullOrWhiteSpace(server) ? LocalDb : server)
+        {
+            InitialCatalog = _databaseName,
+        };
+
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:AgendaClinic",
-            $"Server=(localdb)\\MSSQLLocalDB;Database={_databaseName};Trusted_Connection=True;TrustServerCertificate=True");
+        builder.UseSetting("ConnectionStrings:AgendaClinic", connection.ConnectionString);
+        builder.UseSetting("Api:EnableSwagger", "true");
+        builder.UseSetting("Http:RequireHttps", "false");
+        builder.UseSetting("RateLimiting:Enabled", "false");
+        builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedDemoData", "false");
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));

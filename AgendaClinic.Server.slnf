@@ -1,0 +1,14 @@
+{
+  "solution": {
+    "path": "AgendaClinic.sln",
+    "projects": [
+      "src\\AgendaClinic.Domain\\AgendaClinic.Domain.csproj",
+      "src\\AgendaClinic.Contracts\\AgendaClinic.Contracts.csproj",
+      "src\\AgendaClinic.Application\\AgendaClinic.Application.csproj",
+      "src\\AgendaClinic.Infrastructure\\AgendaClinic.Infrastructure.csproj",
+      "src\\AgendaClinic.Api\\AgendaClinic.Api.csproj",
+      "tests\\AgendaClinic.Domain.Tests\\AgendaClinic.Domain.Tests.csproj",
+      "tests\\AgendaClinic.Api.IntegrationTests\\AgendaClinic.Api.IntegrationTests.csproj"
+    ]
+  }
+}
