@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <PageTitle>Iniciar sesión · AgendaClinic</PageTitle>
 
@@ -15,6 +16,13 @@
         <MudText Typo="Typo.body1" Class="mb-6">
             Agenda médica centralizada para clínicas con varias sedes: sin overbooking, sincronizada en tiempo real.
         </MudText>
+
+        @if (!_ready)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Filled.HourglassTop" data-testid="waking-up">
+                Despertando la base de datos… La demo usa Azure SQL gratuito, que se pausa tras una hora sin uso y tarda cerca de un minuto en volver.
+            </MudAlert>
+        }
 
         @if (Expired)
         {
@@ -74,6 +82,8 @@
     private readonly LoginRequest _model = new();
     private string? _error;
     private bool _busy;
+    private bool _ready = true;
+    private readonly CancellationTokenSource _disposed = new();
 
     /// <summary>Page to return to after signing in.</summary>
     [SupplyParameterFromQuery(Name = "returnUrl")]
@@ -82,6 +92,41 @@
     /// <summary>Whether the previous session expired.</summary>
     [SupplyParameterFromQuery(Name = "expired")]
     public bool Expired { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _ready = await Api.IsReadyAsync(_disposed.Token);
+        if (!_ready)
+        {
+            _ = WaitUntilReadyAsync();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private async Task WaitUntilReadyAsync()
+    {
+        try
+        {
+            while (!_ready)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), _disposed.Token);
+                _ready = await Api.IsReadyAsync(_disposed.Token);
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left.
+        }
+    }
 
     private Task SignInAsDemoAsync(string email)
     {

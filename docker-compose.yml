@@ -1,0 +1,37 @@
+# Full demo on http://localhost:8080 with a local SQL Server:
+#   docker compose up --build
+# Sign in with any demo user from the login page (password Demo2026!).
+# Local-only secrets: override SQL_PASSWORD and JWT_SIGNING_KEY in a .env file if you like.
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:-Local_Demo_Passw0rd!}
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build: .
+    image: agendaclinic:local
+    depends_on:
+      sql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+      ConnectionStrings__AgendaClinic: Server=sql;Database=AgendaClinic;User Id=sa;Password=${SQL_PASSWORD:-Local_Demo_Passw0rd!};TrustServerCertificate=True
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-docker-only-signing-key-0123456789abcdef}
+      Http__RequireHttps: "false"
+
+volumes:
+  sqldata:

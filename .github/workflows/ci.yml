@@ -81,6 +81,50 @@ jobs:
             TestResults
             CoverageReport
 
+  # Azure infrastructure as code: compile and lint the Bicep template (no Azure login needed).
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build Bicep
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+
+  # The Docker image and docker-compose demo: build, start against SQL Server, and smoke-test the running container.
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker compose build api
+
+      - name: Start SQL Server, then the API
+        run: docker compose up --detach --wait sql && docker compose up --detach api
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/health/ready && break
+            sleep 3
+          done
+          curl -fsS http://localhost:8080/health/ready
+          # Client served from the same origin.
+          curl -fsS http://localhost:8080/ | grep -q "blazor.webassembly"
+          # tzdata present: the FHIR CapabilityStatement date carries the Bogotá offset (-05:00).
+          curl -fsS http://localhost:8080/fhir/metadata | grep -q -- "-05:00"
+          # Demo users seeded and JWT sign-in working.
+          curl -fsS -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/json" \
+            -d '{"email":"recepcion.chico@agendaclinic.demo","password":"Demo2026!"}' | grep -q accessToken
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs --no-color api
+
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes
+
   # Full solution on Windows: the only place the .NET Framework 4.8 WinForms client builds.
   full-windows:
     runs-on: windows-latest

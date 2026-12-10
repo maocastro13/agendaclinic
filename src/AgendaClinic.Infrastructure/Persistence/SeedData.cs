@@ -19,6 +19,9 @@ public static class DevClinicKeys
 /// <summary>Reference data inserted by the initial migration.</summary>
 internal static class SeedData
 {
+    /// <summary>Highest id of the seeded patients; the demo reset removes the ones added later.</summary>
+    public const int LastSeededPatientId = 9;
+
     private static readonly DayOfWeek[] MonWedFri = [DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday];
     private static readonly DayOfWeek[] TueThu = [DayOfWeek.Tuesday, DayOfWeek.Thursday];
     private static readonly DayOfWeek[] MonToFri =

@@ -122,6 +122,20 @@ public sealed class ApiClient(HttpClient http)
     public Task<ImportIcsResult> ImportIcsAsync(int doctorId, ImportIcsRequest request, CancellationToken ct = default) =>
         SendAsync<ImportIcsResult>(HttpMethod.Post, $"api/doctors/{Int(doctorId)}/external-blocks/import", request, ct);
 
+    /// <summary>Whether the server and its database answer (<c>/health/ready</c>). False while Azure SQL resumes from pause.</summary>
+    public async Task<bool> IsReadyAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync(new Uri("health/ready", UriKind.Relative), ct);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Dashboard metrics; <paramref name="clinicId"/> null means every clinic (admins only).</summary>
     public Task<MetricsDto> GetMetricsAsync(DateTime from, DateTime to, int? clinicId, CancellationToken ct = default) =>
         SendAsync<MetricsDto>(HttpMethod.Get,
