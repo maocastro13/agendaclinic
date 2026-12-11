@@ -73,24 +73,21 @@ Si el despliegue falla con `Provisioning of free limit database is not supported
 
 Si el nombre por defecto no le gusta, agregue `appName=<nombre-unico>` a `--parameters`. Debe ser único en todo Azure.
 
-**3. Identidad para GitHub Actions (OIDC).** Se crea un *app registration* que solo puede publicar en esta Web App. La credencial federada confía únicamente en el *environment* `demo` de este repositorio.
+**3. Identidad para GitHub Actions (OIDC).** Se usa una identidad administrada (*user-assigned managed identity*) que solo puede publicar en esta Web App. Su credencial federada confía únicamente en el *environment* `demo` de este repositorio. A diferencia de un *app registration*, no necesita permisos en el directorio (Microsoft Entra), así que funciona también en cuentas de universidad: basta con ser Owner de la suscripción.
 
 ```powershell
 $repo = "maocastro13/agendaclinic"
-$clientId = az ad app create --display-name "agendaclinic-deploy" --query appId -o tsv
-az ad sp create --id $clientId | Out-Null
+az provider register --namespace Microsoft.ManagedIdentity --wait
+az identity create --resource-group $rg --name agendaclinic-deploy --location eastus | Out-Null
+$clientId = az identity show --resource-group $rg --name agendaclinic-deploy --query clientId -o tsv
+$principalId = az identity show --resource-group $rg --name agendaclinic-deploy --query principalId -o tsv
 $webId = az webapp show --resource-group $rg --name $app --query id -o tsv
-az role assignment create --assignee $clientId --role "Website Contributor" --scope $webId
-
-@{
-  name = "github-demo"
-  issuer = "https://token.actions.githubusercontent.com"
-  subject = "repo:${repo}:environment:demo"
-  audiences = @("api://AzureADTokenExchange")
-} | ConvertTo-Json | Set-Content federated.json
-az ad app federated-credential create --id $clientId --parameters federated.json
-Remove-Item federated.json
+az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $webId
+az identity federated-credential create --resource-group $rg --identity-name agendaclinic-deploy --name github-demo `
+  --issuer "https://token.actions.githubusercontent.com" --subject "repo:${repo}:environment:demo" --audiences "api://AzureADTokenExchange"
 ```
+
+La identidad va en `eastus` (permitida por la política de Azure for Students) porque las credenciales federadas no están disponibles en todas las regiones. Puede estar en otra región que la Web App.
 
 **4. Variables del repositorio.** Ninguna es secreta: son identificadores.
 
