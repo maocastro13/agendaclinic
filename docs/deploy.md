@@ -33,13 +33,28 @@ Las claves de `docker-compose.yml` sirven solo en local. Para cambiarlas, cree u
 
 Requisitos: una cuenta de Azure, [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) y [GitHub CLI](https://cli.github.com/). Los comandos son de PowerShell.
 
-**1. Iniciar sesión y crear el grupo de recursos.** Use una región donde estén disponibles F1 y la oferta gratuita de SQL, por ejemplo `eastus2`.
+**1. Iniciar sesión y elegir la región.** No todas las suscripciones pueden crear servidores SQL en todas las regiones: Azure for Students, por ejemplo, solo permite cinco regiones y en varias de ellas SQL está restringido. Este comando muestra, para cada región que permite la política de la suscripción, si acepta servidores SQL nuevos (`Available`) o no (`Visible` con un motivo):
 
 ```powershell
 az login
-$rg = "rg-agendaclinic"
-az group create --name $rg --location eastus2
+$sub = az account show --query id -o tsv
+$allowed = az policy assignment list --query "[].parameters.listOfAllowedLocations.value[]" -o tsv
+if (-not $allowed) { $allowed = "eastus2", "eastus", "westus2", "centralus" }   # sin política de regiones
+foreach ($loc in $allowed) {
+  $c = az rest --method get --url "https://management.azure.com/subscriptions/$sub/providers/Microsoft.Sql/locations/$loc/capabilities?api-version=2023-08-01-preview" | ConvertFrom-Json
+  "{0,-16} {1}  {2}" -f $loc, $c.status, $c.reason
+}
 ```
+
+Use una región que diga `Available`. Con Azure for Students (diciembre de 2026) la única fue `chilecentral`, que también ofrece F1 Linux.
+
+```powershell
+$rg = "rg-agendaclinic"
+$location = "chilecentral"   # la región Available del paso anterior
+az group create --name $rg --location $location
+```
+
+Si un despliegue falla, borre el grupo (`az group delete --name $rg --yes`) antes de reintentar en otra región: los recursos fallidos quedan registrados con su región y bloquean el mismo nombre en otra.
 
 **2. Crear la infraestructura.** Las dos claves se generan al azar y no hace falta guardarlas: viven solo en la configuración de la Web App.
 
