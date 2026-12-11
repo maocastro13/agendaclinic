@@ -7,6 +7,9 @@
 @description('Azure region. Defaults to the resource group location.')
 param location string = resourceGroup().location
 
+@description('Azure region of the SQL server and database. Defaults to location; set it when that region is not accepting new SQL servers.')
+param sqlLocation string = location
+
 @description('Globally unique name of the Web App (becomes <name>.azurewebsites.net).')
 @minLength(2)
 @maxLength(60)
@@ -30,6 +33,13 @@ param jwtSigningKey string
 @maxValue(23)
 param demoResetHour int = 3
 
+@description('FreeServerless: serverless database with the free offer (not offered in every region). Basic: 5 DTU / 2 GB, about USD 5 a month, never pauses.')
+@allowed([
+  'FreeServerless'
+  'Basic'
+])
+param databaseTier string = 'FreeServerless'
+
 var sqlServerName = '${appName}-sql'
 var databaseName = 'AgendaClinic'
 
@@ -48,7 +58,7 @@ resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   name: sqlServerName
-  location: location
+  location: sqlLocation
   properties: {
     administratorLogin: sqlAdminLogin
     administratorLoginPassword: sqlAdminPassword
@@ -71,21 +81,31 @@ resource allowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-prev
 resource database 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
   name: databaseName
-  location: location
-  sku: {
-    name: 'GP_S_Gen5_2'
-    tier: 'GeneralPurpose'
-    family: 'Gen5'
-    capacity: 2
-  }
-  properties: {
-    autoPauseDelay: 60
-    minCapacity: json('0.5')
-    maxSizeBytes: 34359738368
-    useFreeLimit: true
-    freeLimitExhaustionBehavior: 'AutoPause'
-    zoneRedundant: false
-  }
+  location: sqlLocation
+  sku: databaseTier == 'Basic'
+    ? {
+        name: 'Basic'
+        tier: 'Basic'
+      }
+    : {
+        name: 'GP_S_Gen5_2'
+        tier: 'GeneralPurpose'
+        family: 'Gen5'
+        capacity: 2
+      }
+  properties: databaseTier == 'Basic'
+    ? {
+        maxSizeBytes: 2147483648
+        zoneRedundant: false
+      }
+    : {
+        autoPauseDelay: 60
+        minCapacity: json('0.5')
+        maxSizeBytes: 34359738368
+        useFreeLimit: true
+        freeLimitExhaustionBehavior: 'AutoPause'
+        zoneRedundant: false
+      }
 }
 
 resource web 'Microsoft.Web/sites@2024-04-01' = {

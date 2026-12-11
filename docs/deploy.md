@@ -33,13 +33,28 @@ Las claves de `docker-compose.yml` sirven solo en local. Para cambiarlas, cree u
 
 Requisitos: una cuenta de Azure, [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) y [GitHub CLI](https://cli.github.com/). Los comandos son de PowerShell.
 
-**1. Iniciar sesión y crear el grupo de recursos.** Use una región donde estén disponibles F1 y la oferta gratuita de SQL, por ejemplo `eastus2`.
+**1. Iniciar sesión y elegir la región.** No todas las suscripciones pueden crear servidores SQL en todas las regiones: Azure for Students, por ejemplo, solo permite cinco regiones y en varias de ellas SQL está restringido. Este comando muestra, para cada región que permite la política de la suscripción, si acepta servidores SQL nuevos (`Available`) o no (`Visible` con un motivo):
 
 ```powershell
 az login
-$rg = "rg-agendaclinic"
-az group create --name $rg --location eastus2
+$sub = az account show --query id -o tsv
+$allowed = az policy assignment list --query "[].parameters.listOfAllowedLocations.value[]" -o tsv
+if (-not $allowed) { $allowed = "eastus2", "eastus", "westus2", "centralus" }   # sin política de regiones
+foreach ($loc in $allowed) {
+  $c = az rest --method get --url "https://management.azure.com/subscriptions/$sub/providers/Microsoft.Sql/locations/$loc/capabilities?api-version=2023-08-01-preview" | ConvertFrom-Json
+  "{0,-16} {1}  {2}" -f $loc, $c.status, $c.reason
+}
 ```
+
+Use una región que diga `Available`. Con Azure for Students (diciembre de 2026) la única fue `chilecentral`, que también ofrece F1 Linux.
+
+```powershell
+$rg = "rg-agendaclinic"
+$location = "chilecentral"   # la región Available del paso anterior
+az group create --name $rg --location $location
+```
+
+Si un despliegue falla, borre el grupo (`az group delete --name $rg --yes`) antes de reintentar en otra región: los recursos fallidos quedan registrados con su región y bloquean el mismo nombre en otra.
 
 **2. Crear la infraestructura.** Las dos claves se generan al azar y no hace falta guardarlas: viven solo en la configuración de la Web App.
 
@@ -54,26 +69,25 @@ $app = $out.webAppName.value
 $out.url.value
 ```
 
+Si el despliegue falla con `Provisioning of free limit database is not supported`, la región no tiene la oferta gratuita de SQL (le pasa a `chilecentral`). Repita el mismo comando agregando `databaseTier=Basic` a `--parameters`: crea una base Basic (5 DTU, 2 GB, unos USD 5 al mes, que cubre el crédito de Azure for Students) que además nunca se pausa. Lo que ya se creó se reutiliza.
+
 Si el nombre por defecto no le gusta, agregue `appName=<nombre-unico>` a `--parameters`. Debe ser único en todo Azure.
 
-**3. Identidad para GitHub Actions (OIDC).** Se crea un *app registration* que solo puede publicar en esta Web App. La credencial federada confía únicamente en el *environment* `demo` de este repositorio.
+**3. Identidad para GitHub Actions (OIDC).** Se usa una identidad administrada (*user-assigned managed identity*) que solo puede publicar en esta Web App. Su credencial federada confía únicamente en el *environment* `demo` de este repositorio. A diferencia de un *app registration*, no necesita permisos en el directorio (Microsoft Entra), así que funciona también en cuentas de universidad: basta con ser Owner de la suscripción.
 
 ```powershell
 $repo = "maocastro13/agendaclinic"
-$clientId = az ad app create --display-name "agendaclinic-deploy" --query appId -o tsv
-az ad sp create --id $clientId | Out-Null
+az provider register --namespace Microsoft.ManagedIdentity --wait
+az identity create --resource-group $rg --name agendaclinic-deploy --location eastus | Out-Null
+$clientId = az identity show --resource-group $rg --name agendaclinic-deploy --query clientId -o tsv
+$principalId = az identity show --resource-group $rg --name agendaclinic-deploy --query principalId -o tsv
 $webId = az webapp show --resource-group $rg --name $app --query id -o tsv
-az role assignment create --assignee $clientId --role "Website Contributor" --scope $webId
-
-@{
-  name = "github-demo"
-  issuer = "https://token.actions.githubusercontent.com"
-  subject = "repo:${repo}:environment:demo"
-  audiences = @("api://AzureADTokenExchange")
-} | ConvertTo-Json | Set-Content federated.json
-az ad app federated-credential create --id $clientId --parameters federated.json
-Remove-Item federated.json
+az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $webId
+az identity federated-credential create --resource-group $rg --identity-name agendaclinic-deploy --name github-demo `
+  --issuer "https://token.actions.githubusercontent.com" --subject "repo:${repo}:environment:demo" --audiences "api://AzureADTokenExchange"
 ```
+
+La identidad va en `eastus` (permitida por la política de Azure for Students) porque las credenciales federadas no están disponibles en todas las regiones. Puede estar en otra región que la Web App.
 
 **4. Variables del repositorio.** Ninguna es secreta: son identificadores.
 
