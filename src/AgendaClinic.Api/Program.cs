@@ -8,6 +8,7 @@ using AgendaClinic.Api.Observability;
 using AgendaClinic.Api.OpenApi;
 using AgendaClinic.Api.Realtime;
 using AgendaClinic.Api.Security;
+using AgendaClinic.Api.Serialization;
 using AgendaClinic.Api.Validation;
 using AgendaClinic.Application;
 using AgendaClinic.Application.Abstractions;
@@ -54,6 +55,9 @@ builder.Services.AddAgendaAuthentication(builder.Configuration);
 builder.Services.AddValidatorsFromAssemblyContaining<ValidationFilter>(ServiceLifetime.Singleton);
 builder.Services.AddControllers(o => o.Filters.Add<ValidationFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+// Request dates with an offset are converted to clinic time, not to the server's (UTC on Azure).
+builder.Services.AddOptions<Microsoft.AspNetCore.Mvc.JsonOptions>()
+    .Configure<IClinicClock>((o, clock) => o.JsonSerializerOptions.Converters.Add(new ClinicDateTimeJsonConverter(clock.TimeZone)));
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
 {
     if (ctx.HttpContext.Items.TryGetValue(CorrelationIdMiddleware.ItemKey, out var correlationId))
