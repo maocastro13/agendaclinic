@@ -53,6 +53,23 @@ public class AppointmentTests(AgendaApiFactory factory)
         body.NextAvailableStart.Should().Be(Dec(8, 8, 45));
     }
 
+    [Theory]
+    [InlineData("2026-12-29T14:00:00Z", 9)] // 14:00 UTC = 09:00 in Bogotá
+    [InlineData("2026-12-29T11:00:00-05:00", 11)] // a browser date with Kind=Local
+    [InlineData("2026-12-29T13:00:00", 13)] // no offset: already clinic time
+    public async Task Create_StartWithOffset_IsReadAsClinicTime(string start, int expectedHour)
+    {
+        var json = $$"""
+            {"doctorId":{{DrMora}},"patientId":{{SalitrePatient}},"procedureId":{{Consultation}},"start":"{{start}}","type":"InPerson","sendReminder":false,"services":[]}
+            """;
+
+        var response = await factory.ClientFor(DevClinicKeys.Salitre)
+            .PostAsync("/api/appointments", new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, "the server may run in UTC, but times are clinic time");
+        (await response.ReadAsync<AppointmentDto>()).Start.Should().Be(Dec(29, expectedHour));
+    }
+
     [Fact]
     public async Task NineToTen_Versus_NineThirty_IsRejectedByTheApi()
     {

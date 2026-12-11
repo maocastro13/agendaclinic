@@ -241,7 +241,9 @@
         _busy = true;
         try
         {
-            var start = date.Date + time;
+            // Clinic local time without an offset (ADR-003): the date picker and DateTime.Today
+            // give Kind=Local, which would be sent with the browser's offset.
+            var start = DateTime.SpecifyKind(date.Date + time, DateTimeKind.Unspecified);
             AppointmentDto saved = IsEdit
                 ? await Api.UpdateAppointmentAsync(Existing!.Id, new UpdateAppointmentRequest
                 {
