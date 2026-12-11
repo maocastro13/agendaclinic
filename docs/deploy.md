@@ -112,6 +112,17 @@ gh workflow run deploy.yml --repo $repo
 gh run watch --repo $repo
 ```
 
+> **Error `Site Disabled (CODE: 403)` o página "Error 403 - This web app is stopped".** El plan F1 da 60 minutos de CPU al día. Mientras la app no tiene código, el comando de arranque (`dotnet AgendaClinic.Api.dll`) falla y el contenedor se reinicia en bucle hasta agotar el cupo (`az webapp show ... --query state` dice `QuotaExceeded`). Con el cupo agotado tampoco se puede desplegar. Para salir sin esperar al día siguiente, suba el plan a B1 unos minutos (cuesta centavos del crédito de estudiante), despliegue y vuelva a F1:
+>
+> ```powershell
+> az appservice plan update --resource-group $rg --name "$app-plan" --sku B1
+> gh workflow run deploy.yml --repo $repo
+> # cuando el deploy y /health/ready estén bien:
+> az appservice plan update --resource-group $rg --name "$app-plan" --sku F1
+> ```
+>
+> Con el código ya desplegado, la app arranca bien y no vuelve a agotar el cupo con el tráfico normal de la demo.
+
 ### Qué verificar
 
 - `https://<app>.azurewebsites.net/health/ready` responde `Healthy`.
@@ -124,4 +135,4 @@ gh run watch --repo $repo
 
 - **Reinicio diario:** a las 03:00, hora de Bogotá (`Demo__DailyResetHour`), la demo borra las citas, los bloqueos importados y los pacientes creados por visitantes. También desbloquea las cuentas y vuelve a sembrar citas desde el día siguiente.
 - **Recordatorios:** van a la bandeja de salida; no se envía ningún correo ni SMS.
-- **Para borrar todo:** `az group delete --name rg-agendaclinic`. Luego elimine el *app registration* `agendaclinic-deploy`.
+- **Para borrar todo:** `az group delete --name rg-agendaclinic`. También borra la identidad administrada `agendaclinic-deploy`.
