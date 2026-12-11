@@ -83,9 +83,15 @@ $clientId = az identity show --resource-group $rg --name agendaclinic-deploy --q
 $principalId = az identity show --resource-group $rg --name agendaclinic-deploy --query principalId -o tsv
 $webId = az webapp show --resource-group $rg --name $app --query id -o tsv
 az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $webId
+$owner, $name = $repo.Split("/")
+$ownerId = gh api "repos/$repo" --jq .owner.id
+$repoId = gh api "repos/$repo" --jq .id
+$subject = "repo:${owner}@${ownerId}/${name}@${repoId}:environment:demo"
 az identity federated-credential create --resource-group $rg --identity-name agendaclinic-deploy --name github-demo `
-  --issuer "https://token.actions.githubusercontent.com" --subject "repo:${repo}:environment:demo" --audiences "api://AzureADTokenExchange"
+  --issuer "https://token.actions.githubusercontent.com" --subject $subject --audiences "api://AzureADTokenExchange"
 ```
+
+El *subject* lleva los IDs numéricos del dueño y del repositorio (`repo:maocastro13@108510455/agendaclinic@1490617526:environment:demo`), que es el formato con el que GitHub firma hoy los tokens OIDC. Con el formato antiguo (`repo:maocastro13/agendaclinic:environment:demo`) el login falla con `AADSTS700213: No matching federated identity record found`. Si eso pasa, compare el subject del error con el de la credencial y corríjalo con `az identity federated-credential update` y los mismos parámetros.
 
 La identidad va en `eastus` (permitida por la política de Azure for Students) porque las credenciales federadas no están disponibles en todas las regiones. Puede estar en otra región que la Web App.
 
