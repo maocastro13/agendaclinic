@@ -72,3 +72,59 @@
   - Si LocalDB ya no registra la base pero sus archivos existen, la API los vuelve a adjuntar en lugar de fallar. No borra datos.
   - La API siempre usa `http://localhost:5138`, carga datos de demostración y repone citas cuando todas quedaron en el pasado (`SeedDemoData`).
   - El cliente es el primer proyecto de `AgendaClinic.sln`, así Visual Studio no elige una biblioteca como inicio.
+
+## ADR-011 — Usuarios con JWT y convivencia con la clave de sede
+- **Fecha:** 2026-12-09
+- **Contexto:** la clave por sede (ADR-006) identifica una clínica, no a una persona. Para la demo web hacen falta usuarios con roles (Admin, Recepción y Médico) sin romper el cliente WinForms, que solo conoce la clave.
+- **Decisión:**
+  - Tabla propia `Users` (`UserAccount`) con el hasher de ASP.NET Core Identity v3 (PBKDF2 con sal) detrás de `IPasswordHasher`. No se usa el stack completo de Identity: sus siete tablas, cookies y páginas no aportan nada a una API con tokens.
+  - `POST /api/auth/login` devuelve un JWT HS256 de 60 minutos con `clinic_id`, `doctor_id` y `role`. `POST /api/auth/switch-clinic` emite otro token para otra sede permitida.
+  - Un *policy scheme* elige `Bearer` si llega `Authorization` (o `access_token` en `/hubs/agenda`) y `ClinicKey` si llega `X-Clinic-Key`. La clave actúa como Recepción de su sede, así que los controladores no distinguen el origen.
+  - Bloqueo de 5 minutos tras 5 intentos fallidos (regla de dominio) y límite de 10 intentos por minuto por IP. Un correo inexistente tarda lo mismo que una contraseña errada.
+  - La clave de firma (`Jwt:SigningKey`, mínimo 32 caracteres) se valida al arrancar; Production y Demo no tienen valor por defecto.
+- **Consecuencias:** el cliente WinForms sigue igual. El rol Médico es de solo lectura y limitado a su agenda. Los usuarios demo se crean al arrancar, no en una migración, porque el hash con sal cambiaría el modelo en cada build.
+
+## ADR-012 — Cliente Blazor WebAssembly hospedado por la API
+- **Fecha:** 2026-12-09
+- **Contexto:** la demo debe abrirse desde un enlace, y el cliente WinForms solo corre en Windows. El plan gratuito de Azure da una sola Web App.
+- **Decisión:**
+  - `AgendaClinic.Web` en Blazor WebAssembly (.NET 10) con MudBlazor. Reutiliza `AgendaClinic.Contracts` (netstandard2.0), así que los DTOs son los mismos que usa WinForms.
+  - La API sirve el cliente desde su mismo origen con `MapStaticAssets` y un *fallback* a `index.html` que excluye `/api`, `/hubs`, `/health`, `/openapi`, `/fhir` y Swagger. Sin CORS y con SignalR en el mismo host.
+  - La sesión se guarda por pestaña (`sessionStorage`), así dos pestañas pueden actuar como sedes distintas: así se demuestra el tiempo real.
+  - `index.html` referencia los archivos de Blazor sin los marcadores de *fingerprint*, porque la publicación hospedada no los reemplaza.
+- **Por qué no Blazor Server ni un SPA en JavaScript:** Blazor Server mantiene un circuito por usuario en el servidor, caro en un plan F1. Un SPA en JavaScript obligaría a duplicar los contratos.
+- **Consecuencias:** la primera carga baja el runtime de .NET (unos MB, luego en caché). Las pruebas de componentes usan bUnit.
+
+## ADR-013 — Despliegue en la capa gratuita de Azure
+- **Fecha:** 2026-12-10
+- **Decisión:**
+  - Infraestructura en `infra/main.bicep`: App Service plan Linux **F1** con la Web App en `DOTNETCORE|10.0` (WebSockets activos para SignalR) y Azure SQL con la oferta gratuita *serverless*, o **Basic** (`databaseTier=Basic`) en regiones sin esa oferta.
+  - `deploy.yml` publica el commit exacto que pasó CI en `main` y se autentica con **OIDC** mediante una identidad administrada asignada por el usuario. En GitHub no hay contraseñas de Azure, y la identidad solo puede publicar en esa Web App.
+  - Las migraciones se aplican al arrancar con reintentos para los errores transitorios de una base que se despierta. El cliente muestra "Despertando la base de datos…" hasta que `/health/ready` responde.
+  - La demo se reinicia cada noche a las 03:00, hora de Bogotá.
+- **Lecciones de la puesta en marcha:**
+  - Azure for Students limita las regiones y la única que aceptaba servidores SQL (`chilecentral`) no tenía la oferta gratuita: de ahí el parámetro `databaseTier`.
+  - Las cuentas universitarias no permiten *app registrations*; la identidad administrada no los necesita.
+  - Sin código desplegado, el contenedor F1 se reinicia en bucle y agota sus 60 minutos de CPU diarios. Se documentó cómo salir subiendo a B1 unos minutos.
+  - El servidor corre en UTC. Todo "ahora" pasa por `IClinicClock`, y las fechas que llegan con zona (`-05:00`, `Z`) se convierten a hora de las clínicas al leer el JSON.
+- **Consecuencias:** costo cero o de centavos, a cambio de arranques en frío de unos segundos.
+
+## ADR-014 — FHIR R4 de solo lectura
+- **Fecha:** 2026-12-09
+- **Contexto:** el modelo ya usaba nombres compatibles con FHIR (Practitioner, Schedule, Slot, Appointment). Exponerlo muestra interoperabilidad sin comprometer las reglas de reserva.
+- **Decisión:**
+  - Fachada `/fhir` con el SDK de Firely (`Hl7.Fhir.R4`): `metadata`, `Patient/{id}`, `Practitioner/{id}`, `Appointment/{id}` y `Appointment?date=&practitioner=` (Bundle *searchset*). Respuestas `application/fhir+json` y errores como `OperationOutcome`.
+  - Solo lectura: escribir citas por FHIR obligaría a mapear de vuelta y a duplicar las validaciones de `BookingService`.
+  - Misma autenticación y privacidad por sede que la API JSON: el recurso de otra sede responde 404. Solo Admin y Recepción leen datos clínicos.
+  - Las horas llevan el desfase de las clínicas (`-05:00`), porque FHIR exige instantes con zona.
+  - Los mapeadores son funciones puras, probadas con el deserializador de Firely.
+- **Consecuencias:** `POST /fhir/Appointment` queda como trabajo futuro, reutilizando `BookingService`.
+
+## ADR-015 — Recordatorios con bandeja de salida
+- **Fecha:** 2026-12-09
+- **Contexto:** la preferencia "Enviar recordatorio" existía, pero no se enviaba nada. Una demo pública no puede mandar correos ni SMS a direcciones inventadas.
+- **Decisión:**
+  - `ReminderWorker` (`BackgroundService` con `PeriodicTimer`, cada minuto) llama a `ReminderDispatcher`, que lee la agenda en el momento de enviar, en lugar de programar un mensaje al reservar. Cada cita activa que empieza en menos de 24 horas y tiene el recordatorio activo recibe **uno por hora de inicio**.
+  - Un índice único `(AppointmentId, AppointmentStart)` impide duplicados. Una cita movida recibe un recordatorio nuevo para su nueva hora y una cancelada no recibe ninguno, sin lógica de invalidación.
+  - `IReminderSender` es el punto de extensión. En la demo, `OutboxReminderSender` solo guarda el mensaje, visible en `GET /api/reminders` y en la página Recordatorios. Canal: correo si el paciente lo tiene, si no SMS.
+- **Consecuencias:** conectar un proveedor real (SMTP, WhatsApp) es una implementación nueva de `IReminderSender`. Los cambios de agenda no necesitan avisar al módulo de recordatorios.
