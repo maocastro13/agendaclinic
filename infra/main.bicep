@@ -33,6 +33,13 @@ param jwtSigningKey string
 @maxValue(23)
 param demoResetHour int = 3
 
+@description('FreeServerless: serverless database with the free offer (not offered in every region). Basic: 5 DTU / 2 GB, about USD 5 a month, never pauses.')
+@allowed([
+  'FreeServerless'
+  'Basic'
+])
+param databaseTier string = 'FreeServerless'
+
 var sqlServerName = '${appName}-sql'
 var databaseName = 'AgendaClinic'
 
@@ -75,20 +82,30 @@ resource database 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
   name: databaseName
   location: sqlLocation
-  sku: {
-    name: 'GP_S_Gen5_2'
-    tier: 'GeneralPurpose'
-    family: 'Gen5'
-    capacity: 2
-  }
-  properties: {
-    autoPauseDelay: 60
-    minCapacity: json('0.5')
-    maxSizeBytes: 34359738368
-    useFreeLimit: true
-    freeLimitExhaustionBehavior: 'AutoPause'
-    zoneRedundant: false
-  }
+  sku: databaseTier == 'Basic'
+    ? {
+        name: 'Basic'
+        tier: 'Basic'
+      }
+    : {
+        name: 'GP_S_Gen5_2'
+        tier: 'GeneralPurpose'
+        family: 'Gen5'
+        capacity: 2
+      }
+  properties: databaseTier == 'Basic'
+    ? {
+        maxSizeBytes: 2147483648
+        zoneRedundant: false
+      }
+    : {
+        autoPauseDelay: 60
+        minCapacity: json('0.5')
+        maxSizeBytes: 34359738368
+        useFreeLimit: true
+        freeLimitExhaustionBehavior: 'AutoPause'
+        zoneRedundant: false
+      }
 }
 
 resource web 'Microsoft.Web/sites@2024-04-01' = {
