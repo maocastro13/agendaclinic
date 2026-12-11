@@ -7,6 +7,9 @@
 @description('Azure region. Defaults to the resource group location.')
 param location string = resourceGroup().location
 
+@description('Azure region of the SQL server and database. Defaults to location; set it when that region is not accepting new SQL servers.')
+param sqlLocation string = location
+
 @description('Globally unique name of the Web App (becomes <name>.azurewebsites.net).')
 @minLength(2)
 @maxLength(60)
@@ -48,7 +51,7 @@ resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   name: sqlServerName
-  location: location
+  location: sqlLocation
   properties: {
     administratorLogin: sqlAdminLogin
     administratorLoginPassword: sqlAdminPassword
@@ -71,7 +74,7 @@ resource allowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-prev
 resource database 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
   name: databaseName
-  location: location
+  location: sqlLocation
   sku: {
     name: 'GP_S_Gen5_2'
     tier: 'GeneralPurpose'
