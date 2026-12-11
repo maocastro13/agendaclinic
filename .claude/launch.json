@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "agendaclinic-api",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/AgendaClinic.Api", "--launch-profile", "http"],
+      "port": 5138
+    }
+  ]
+}
