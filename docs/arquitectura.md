@@ -4,43 +4,48 @@
 
 ```mermaid
 flowchart LR
-    subgraph Sedes["Sedes de la red (cliente de escritorio)"]
-        W1["WinForms<br/>Sede Chicó"]
-        W2["WinForms<br/>Sede Usaquén"]
-        W3["WinForms<br/>Sede Salitre"]
+    subgraph Clientes
+        WEB["Blazor WebAssembly<br/>navegador (JWT)"]
+        W1["WinForms<br/>escritorio (X-Clinic-Key)"]
     end
 
     subgraph Api["AgendaClinic.Api (ASP.NET Core, .NET 10)"]
-        REST["Controladores REST<br/>X-Clinic-Key"]
+        STATIC["Archivos del cliente web<br/>mismo origen"]
+        REST["Controladores REST<br/>JWT o X-Clinic-Key"]
         HUB["SignalR Hub<br/>/hubs/agenda"]
+        FHIR["FHIR R4<br/>/fhir (solo lectura)"]
         FEED["Feed busy.ics<br/>(token del médico)"]
+        WORK["ReminderWorker<br/>DemoResetWorker"]
     end
 
-    APP["Application<br/>BookingService · AgendaQueryService<br/>FederationService"]
+    APP["Application<br/>BookingService · AgendaQueryService<br/>FederationService · MetricsQueryService<br/>ReminderDispatcher"]
     DOM["Domain<br/>SchedulingPolicy · AvailabilityCalculator"]
-    INF["Infrastructure<br/>EF Core · sp_getapplock · Ical.Net"]
-    DB[("SQL Server<br/>LocalDB / Azure SQL")]
+    INF["Infrastructure<br/>EF Core · sp_getapplock · Ical.Net<br/>Firely · OutboxReminderSender"]
+    DB[("SQL Server<br/>LocalDB / contenedor / Azure SQL")]
 
     EXT["Otras clínicas<br/>Google / Outlook"]
+    EHR["Sistemas FHIR"]
 
-    W1 & W2 & W3 -- "HTTP JSON" --> REST
-    HUB -- "AgendaChanged" --> W1 & W2 & W3
-    REST --> APP --> DOM
+    WEB -- "descarga" --> STATIC
+    WEB & W1 -- "HTTP JSON" --> REST
+    HUB -- "AgendaChanged" --> WEB & W1
+    REST & FHIR & WORK --> APP --> DOM
     APP --> INF --> DB
     APP -. "notifica" .-> HUB
     FEED --> APP
     EXT -- "suscripción .ics" --> FEED
-    EXT -- "archivo / URL .ics<br/>(lo descarga el cliente)" --> W1
+    EHR -- "GET application/fhir+json" --> FHIR
 ```
 
 | Capa | Proyecto | Framework | Responsabilidad |
 |---|---|---|---|
 | Dominio | `AgendaClinic.Domain` | .NET 10 | Entidades y reglas puras: overlap por intervalos, buffers, traslado entre sedes, jornada laboral, bloques externos y cálculo de disponibilidad. No depende de nada. |
 | Contratos | `AgendaClinic.Contracts` | .NET Standard 2.0 | DTOs y nombres de eventos compartidos por la API (.NET 10) y el cliente (.NET Framework 4.8). |
-| Aplicación | `AgendaClinic.Application` | .NET 10 | Casos de uso (reservar, mover, cancelar, consultar, federar) e interfaces (`IAgendaDbContext`, `IDoctorScheduleLock`, `ICalendarCodec`, `IAgendaNotifier`). |
-| Infraestructura | `AgendaClinic.Infrastructure` | .NET 10 | EF Core + SQL Server, migraciones, datos semilla, bloqueo por médico con `sp_getapplock` e iCalendar con Ical.Net. |
-| API | `AgendaClinic.Api` | .NET 10 | REST, autenticación por clave de sede, hub de SignalR y OpenAPI/Swagger. |
-| Cliente | `AgendaClinic.WinForms` | .NET Framework 4.8 | Interfaz de escritorio. Solo consume la API: no contiene reglas de negocio. |
+| Aplicación | `AgendaClinic.Application` | .NET 10 | Casos de uso (reservar, mover, cancelar, consultar, federar, métricas y recordatorios) e interfaces (`IAgendaDbContext`, `IDoctorScheduleLock`, `ICalendarCodec`, `IAgendaNotifier`, `IReminderSender`, `IClinicClock`). |
+| Infraestructura | `AgendaClinic.Infrastructure` | .NET 10 | EF Core + SQL Server, migraciones, datos semilla, bloqueo por médico con `sp_getapplock`, iCalendar con Ical.Net, mapeadores FHIR (Firely) y la bandeja de salida de recordatorios. |
+| API | `AgendaClinic.Api` | .NET 10 | REST, autenticación JWT o por clave de sede, hub de SignalR, FHIR R4, trabajos en segundo plano, health checks y OpenAPI/Swagger. Sirve el cliente web. |
+| Cliente web | `AgendaClinic.Web` | .NET 10 (Blazor WebAssembly) | Interfaz web con MudBlazor: agenda, pacientes, métricas, recordatorios y réplica manual. Solo consume la API. |
+| Cliente de escritorio | `AgendaClinic.WinForms` | .NET Framework 4.8 | Interfaz de escritorio con la clave de sede. Solo consume la API: no contiene reglas de negocio. |
 
 ## Reserva segura ante concurrencia
 
@@ -88,6 +93,9 @@ erDiagram
     Appointment ||--o{ ReplicationTask : "genera"
     Doctor ||--o{ ExternalBlock : "bloqueos importados"
     Doctor ||--o{ ExternalCalendarLink : "clínicas externas"
+    Appointment ||--o{ Reminder : "recordatorios"
+    Clinic ||--o{ UserAccount : "sede principal"
+    Doctor |o--o| UserAccount : "cuenta del médico"
 
     Clinic {
         int Id PK
@@ -175,6 +183,26 @@ erDiagram
         bool Done
         datetime DoneAt
     }
+    Reminder {
+        int Id PK
+        int AppointmentId FK
+        datetime AppointmentStart "único con AppointmentId"
+        string Channel "Email | Sms"
+        string Recipient
+        string Body
+        datetime ProcessedAt
+        string Status "Sent | Failed"
+    }
+    UserAccount {
+        int Id PK
+        string Email
+        string PasswordHash "PBKDF2"
+        string Role "Admin | Reception | Doctor"
+        int ClinicId FK
+        int DoctorId FK
+        int FailedSignInCount
+        datetime LockoutEndUtc
+    }
 ```
 
 ## Reglas de negocio implementadas
@@ -191,19 +219,49 @@ erDiagram
 | Tiempo real | `AgendaHub` + `SignalRAgendaNotifier` | `AgendaHubTests` |
 | Feed e importación `.ics`, cola de replicación | `FederationService` + `IcalNetCalendarCodec` | `FederationTests` |
 
-## Trabajo futuro: HL7 FHIR R4
+## Autenticación
 
-El modelo ya usa nombres compatibles con FHIR, así que una fachada FHIR se podría montar sobre los mismos casos de uso:
+| Credencial | Quién la usa | Qué obtiene |
+|---|---|---|
+| JWT (`Authorization: Bearer`, o `access_token` en `/hubs/agenda`) | Cliente web | El rol del usuario (Admin, Recepción o Médico) en la sede elegida |
+| `X-Clinic-Key` | Cliente WinForms | Recepción de esa sede |
+
+Un *policy scheme* elige el esquema según el encabezado, y los dos emiten el mismo claim de sede. Ver ADR-011.
+
+## Despliegue
+
+```mermaid
+flowchart LR
+    DEV["Push / merge a main"] --> CI["CI (GitHub Actions)<br/>Linux + SQL Server 2022 · Windows · Docker · Bicep"]
+    CI -- "verde" --> CD["deploy.yml<br/>dotnet publish"]
+    CD -- "OIDC (sin secretos)" --> AZ["Azure App Service F1<br/>Linux, .NET 10"]
+    AZ --> SQL[("Azure SQL")]
+    USER["Navegador"] -- "HTTPS + WebSockets" --> AZ
+```
+
+- `docker compose up --build` levanta lo mismo en local: la API con el cliente web y SQL Server 2022.
+- Las migraciones se aplican al arrancar. La zona horaria de las clínicas es configurable (`Clinic:TimeZone`), así que el servidor puede correr en UTC.
+- Pasos y límites del plan gratuito en [deploy.md](deploy.md). Decisiones en ADR-012 y ADR-013.
+
+## HL7 FHIR R4 (solo lectura)
+
+La API expone una fachada FHIR en `/fhir` (ADR-014):
+
+| AgendaClinic | Recurso FHIR R4 | Endpoint |
+|---|---|---|
+| `Patient` | `Patient` | `GET /fhir/Patient/{id}` |
+| `Doctor` | `Practitioner` | `GET /fhir/Practitioner/{id}` |
+| `Appointment` | `Appointment` | `GET /fhir/Appointment/{id}` y `GET /fhir/Appointment?date=yyyy-MM-dd&practitioner=Practitioner/{id}` (Bundle) |
+| Capacidades del servidor | `CapabilityStatement` | `GET /fhir/metadata` (público) |
+
+Siguen como trabajo futuro, con el mismo mapeo de nombres:
 
 | AgendaClinic | Recurso FHIR R4 |
 |---|---|
-| `Doctor` | `Practitioner` |
 | `Clinic` | `Location` / `Organization` |
 | `DoctorClinicSchedule` | `Schedule` (+ `PractitionerRole`) |
 | Horarios libres de `availability` | `Slot` (`status = free`) |
 | `BusyBlock`, `ExternalBlock` | `Slot` (`status = busy`) |
-| `Appointment` | `Appointment` |
-| `Patient` | `Patient` |
 | `Procedure` | `HealthcareService` / `ActivityDefinition` |
 
-El paso natural sería exponer `GET /fhir/Slot?schedule=…&start=…` y `POST /fhir/Appointment`, reutilizando `BookingService` para no duplicar las reglas.
+La escritura (`POST /fhir/Appointment`) reutilizaría `BookingService` para no duplicar las reglas.
