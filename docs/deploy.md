@@ -69,6 +69,8 @@ $app = $out.webAppName.value
 $out.url.value
 ```
 
+Si el despliegue falla con `Provisioning of free limit database is not supported`, la región no tiene la oferta gratuita de SQL (le pasa a `chilecentral`). Repita el mismo comando agregando `databaseTier=Basic` a `--parameters`: crea una base Basic (5 DTU, 2 GB, unos USD 5 al mes, que cubre el crédito de Azure for Students) que además nunca se pausa. Lo que ya se creó se reutiliza.
+
 Si el nombre por defecto no le gusta, agregue `appName=<nombre-unico>` a `--parameters`. Debe ser único en todo Azure.
 
 **3. Identidad para GitHub Actions (OIDC).** Se crea un *app registration* que solo puede publicar en esta Web App. La credencial federada confía únicamente en el *environment* `demo` de este repositorio.
